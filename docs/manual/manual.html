@@ -1,0 +1,3199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TIPS — Thermal Image Processing Software | Comprehensive User Manual</title>
+<style>
+  @page {
+    size: A4;
+    margin: 15mm 12mm 15mm 12mm;
+    @bottom-right {
+      content: counter(page);
+      font-size: 8.5pt;
+      color: #64748b;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @bottom-left {
+      content: "TIPS v2.4.0 — Thermal Image Processing Software";
+      font-size: 8.5pt;
+      color: #64748b;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  }
+
+  *, *:before, *:after {
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.55;
+    color: #1e293b;
+    background-color: #ffffff;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Cover Page */
+  .cover-page {
+    page-break-after: always;
+    min-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 40px 20px;
+    background: linear-gradient(145deg, #0f172a 0%, #1e1b4b 50%, #311042 100%);
+    color: #ffffff;
+    border-radius: 8px;
+  }
+
+  .cover-header {
+    margin-top: 40px;
+  }
+
+  .cover-badge {
+    display: inline-block;
+    background: rgba(234, 88, 12, 0.25);
+    color: #fb923c;
+    border: 1px solid #ea580c;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 9.5pt;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  .cover-title {
+    font-size: 34pt;
+    font-weight: 800;
+    line-height: 1.15;
+    margin: 0 0 12px 0;
+    letter-spacing: -0.5px;
+    background: linear-gradient(90deg, #ffffff, #fed7aa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .cover-subtitle {
+    font-size: 15pt;
+    font-weight: 300;
+    color: #cbd5e1;
+    margin: 0 0 30px 0;
+    max-width: 600px;
+  }
+
+  .cover-meta-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 20px;
+    border-radius: 8px;
+    max-width: 650px;
+    margin-top: 40px;
+  }
+
+  .cover-meta-item strong {
+    display: block;
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #94a3b8;
+    margin-bottom: 4px;
+  }
+
+  .cover-meta-item span {
+    font-size: 10.5pt;
+    font-weight: 500;
+    color: #f1f5f9;
+  }
+
+  .cover-footer {
+    margin-top: 60px;
+    font-size: 9pt;
+    color: #94a3b8;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-top: 16px;
+  }
+
+  /* Document Typography */
+  h1 {
+    font-size: 20pt;
+    font-weight: 800;
+    color: #0f172a;
+    border-bottom: 2.5px solid #ea580c;
+    padding-bottom: 8px;
+    margin-top: 36px;
+    margin-bottom: 16px;
+    page-break-after: avoid;
+  }
+
+  h2 {
+    font-size: 14pt;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin-top: 28px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 4px;
+    page-break-after: avoid;
+  }
+
+  h3 {
+    font-size: 11.5pt;
+    font-weight: 600;
+    color: #334155;
+    margin-top: 16px;
+    margin-bottom: 8px;
+    page-break-after: avoid;
+  }
+
+  p {
+    margin: 0 0 10px 0;
+  }
+
+  /* TOC */
+  .toc-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin: 20px 0 30px 0;
+  }
+
+  .toc-title {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 14px;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding-bottom: 6px;
+  }
+
+  .toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 20px;
+    font-size: 9.5pt;
+  }
+
+  .toc-item a {
+    text-decoration: none;
+    color: #1e3a8a;
+    font-weight: 500;
+  }
+
+  .toc-item a:hover {
+    text-decoration: underline;
+    color: #ea580c;
+  }
+
+  /* Alerts / Callout Boxes */
+  .callout {
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 14px 0;
+    font-size: 9.5pt;
+    line-height: 1.5;
+    page-break-inside: avoid;
+  }
+
+  .callout-info {
+    background-color: #eff6ff;
+    border-left: 4px solid #3b82f6;
+    color: #1e40af;
+  }
+
+  .callout-tip {
+    background-color: #f0fdf4;
+    border-left: 4px solid #22c55e;
+    color: #166534;
+  }
+
+  .callout-warning {
+    background-color: #fffbeb;
+    border-left: 4px solid #f59e0b;
+    color: #92400e;
+  }
+
+  .callout-highlight {
+    background-color: #fef2f2;
+    border-left: 4px solid #ef4444;
+    color: #991b1b;
+  }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    margin: 12px 0 18px 0;
+    page-break-inside: avoid;
+  }
+
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    background-color: #f1f5f9;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  tr:nth-child(even) td {
+    background-color: #f8fafc;
+  }
+
+  /* Tool Cards */
+  .tool-container {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    margin-bottom: 24px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  }
+
+  .tool-header-bar {
+    background: #f8fafc;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .tool-header-title {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+  }
+
+  .tool-badge {
+    background: #e2e8f0;
+    color: #334155;
+    font-size: 8pt;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .tool-body {
+    padding: 16px;
+  }
+
+  .tool-layout-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 14px;
+  }
+
+  .tool-screenshot-frame {
+    text-align: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 8px;
+  }
+
+  .tool-screenshot-img {
+    max-width: 100%;
+    height: auto;
+    max-height: 480px;
+    object-fit: contain;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+  }
+
+  .tool-screenshot-caption {
+    font-size: 8pt;
+    color: #64748b;
+    margin-top: 6px;
+    font-style: italic;
+  }
+
+  .badge-param {
+    display: inline-block;
+    background: #f1f5f9;
+    color: #0f172a;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 8.5pt;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+  }
+
+  .page-break {
+    page-break-before: always;
+  }
+
+  .no-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  /* Header Home Dock Image */
+  .dock-home-container {
+    text-align: center;
+    margin: 16px 0 24px 0;
+  }
+
+  .dock-home-img {
+    max-width: 380px;
+    height: auto;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 6px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  }
+</style>
+</head>
+<body>
+
+<div class="cover-page">
+  <div class="cover-header">
+    <div class="cover-badge">QGIS Satellite & Airborne Thermal Platform</div>
+    <div class="cover-title">TIPS</div>
+    <div class="cover-subtitle">Thermal Image Processing Software — Operational User Manual & Reference Guide</div>
+  </div>
+
+  <div class="cover-meta-grid">
+    <div class="cover-meta-item">
+      <strong>Plugin Version</strong>
+      <span>v2.4.0 (November 2026 Edition)</span>
+    </div>
+    <div class="cover-meta-item">
+      <strong>Platform Compatibility</strong>
+      <span>QGIS 3.16 LTR through QGIS 3.28+</span>
+    </div>
+    <div class="cover-meta-item">
+      <strong>Compute Architecture</strong>
+      <span>PyQt5 GUI + NVIDIA CUDA / PyTorch Backend</span>
+    </div>
+    <div class="cover-meta-item">
+      <strong>Target Sensors</strong>
+      <span>SatVu HotSat, FLIR, Landsat 8/9 TIRS, Sentinel-3 SLSTR, MODIS, Drone LWIR</span>
+    </div>
+  </div>
+
+  <div class="cover-footer">
+    Antigravity Engineering & Earth Observation Remote Sensing Division • Authored for Operational Analysts and Environmental Scientists
+  </div>
+</div>
+
+<div class="page-break"></div>
+
+<h1>Table of Contents</h1>
+<div class="toc-box">
+  <div class="toc-title">Quick Navigation Index</div>
+  <div class="toc-grid">
+    <div class="toc-item"><a href="#system-requirements">1. System Requirements & Architecture</a></div>
+    <div class="toc-item"><a href="#ui-navigation">2. TIPS Dock Layout & Navigation</a></div>
+    <div class="toc-item"><a href="#group-quick-tools">3. Group 1: Quick Tools (3 Tools)</a></div>
+    <div class="toc-item"><a href="#group-visualization">4. Group 2: Visualization (5 Tools)</a></div>
+    <div class="toc-item"><a href="#group-calibration-alignment">5. Group 3: Calibration & Alignment (4 Tools)</a></div>
+    <div class="toc-item"><a href="#group-raster-processing">6. Group 4: Raster Processing (5 Tools)</a></div>
+    <div class="toc-item"><a href="#group-classification">7. Group 5: Classification (3 Tools)</a></div>
+    <div class="toc-item"><a href="#group-detection">8. Group 6: Detection (2 Tools)</a></div>
+    <div class="toc-item"><a href="#group-advanced-analysis">9. Group 7: Advanced Analysis (7 Tools)</a></div>
+    <div class="toc-item"><a href="#group-reporting">10. Group 8: Reporting (1 Tool)</a></div>
+    <div class="toc-item"><a href="#group-vector-masks">11. Group 9: Vector & Masks (2 Tools)</a></div>
+    <div class="toc-item"><a href="#group-drawing-sampling">12. Group 10: Drawing & Sampling (2 Tools)</a></div>
+    <div class="toc-item"><a href="#new-features-spotlight">13. Feature Spotlight: Red Text & Arrow Annotations</a></div>
+    <div class="toc-item"><a href="#troubleshooting">14. Operational FAQs & Troubleshooting</a></div>
+  </div>
+</div>
+
+<h1 id="system-requirements">1. System Requirements & Architecture</h1>
+<p>
+TIPS (Thermal Image Processing Software) is an enterprise-grade Earth Observation (EO) remote sensing suite embedded natively into QGIS. It is specifically engineered to analyze, calibrate, enhance, and extract actionable intelligence from high-resolution spaceborne thermal satellites (e.g. SatVu HotSat-1), airborne thermal infrared cameras, and drone LWIR surveys.
+</p>
+
+<h2>Hardware Requirements</h2>
+<table>
+  <tr>
+    <th style="width: 25%;">Component</th>
+    <th style="width: 35%;">Minimum Specification</th>
+    <th style="width: 40%;">Recommended Production Specification</th>
+  </tr>
+  <tr>
+    <td><strong>Processor (CPU)</strong></td>
+    <td>Intel Core i5 (8th Gen+) or AMD Ryzen 5 quad-core x86_64</td>
+    <td>Intel Core i7/i9 (12th Gen+) or AMD Ryzen 7/9 (8+ cores, 4.0+ GHz)</td>
+  </tr>
+  <tr>
+    <td><strong>System RAM</strong></td>
+    <td>8 GB DDR4</td>
+    <td>16 GB to 32 GB DDR4/DDR5 (essential for multi-frame video bursts & gigapixel mosaics)</td>
+  </tr>
+  <tr>
+    <td><strong>Graphics (GPU)</strong></td>
+    <td>Intel UHD Integrated Graphics (CPU fallback mode)</td>
+    <td>NVIDIA RTX 3060 / 4060 or Quadro with CUDA Compute Capability ≥ 6.0 (VRAM ≥ 6 GB)</td>
+  </tr>
+  <tr>
+    <td><strong>Storage</strong></td>
+    <td>5 GB free disk space (HDD)</td>
+    <td>NVMe SSD with 20+ GB free space for fast GDAL raster scratch caching</td>
+  </tr>
+  <tr>
+    <td><strong>Display Resolution</strong></td>
+    <td>1366 × 768</td>
+    <td>1920 × 1080 (Full HD) or 2560 × 1440 (2K) with 24-bit TrueColor</td>
+  </tr>
+</table>
+
+<h2>Software Platform & Runtime Stack</h2>
+<table>
+  <tr>
+    <th style="width: 30%;">Software Component</th>
+    <th style="width: 30%;">Supported Versions</th>
+    <th style="width: 40%;">Role in TIPS</th>
+  </tr>
+  <tr>
+    <td><strong>Operating System</strong></td>
+    <td>Windows 10 / 11 64-bit; Linux Ubuntu 20.04+</td>
+    <td>Host operating system</td>
+  </tr>
+  <tr>
+    <td><strong>QGIS Platform</strong></td>
+    <td>QGIS 3.16 LTR up to QGIS 3.28+</td>
+    <td>Host GIS environment, canvas renderer, map coordinate projections</td>
+  </tr>
+  <tr>
+    <td><strong>QGIS Python Environment</strong></td>
+    <td>Python 3.9+ with PyQt5, GDAL 3.x, NumPy</td>
+    <td>Runs the TIPS Dock Widget, UI controls, and canvas map tools</td>
+  </tr>
+  <tr>
+    <td><strong>CUDA Acceleration Runtime</strong></td>
+    <td>Conda environment <code>TIPS_env</code> (Python 3.10+, PyTorch with CUDA 11.8 or 12.1)</td>
+    <td>High-throughput numeric backend for AI Super-Resolution, Co-registration, and Video Stacking</td>
+  </tr>
+</table>
+
+<div class="callout callout-info">
+  <strong>Dual-Process Execution Safety:</strong> Heavy numeric calculations (e.g. Deep Super-Resolution, Getis-Ord Gi* hot spot clustering, and 100-frame video burst compositing) run as asynchronous background workers. This guarantees that your primary QGIS canvas and user interface never freeze or become unresponsive during processing.
+</div>
+
+<div class="page-break"></div>
+<h1 id="ui-navigation">2. TIPS Dock Layout & Navigation</h1>
+<p>
+The TIPS plugin lives inside a persistent, dockable QGIS panel (<code>TIPSDockWidget</code>). You can dock it on the right or left edge of your QGIS screen, or float it on a multi-monitor workstation.
+</p>
+
+<div class="dock-home-container">
+  <img src="img/home.png" alt="TIPS Home Dock Widget" class="dock-home-img">
+  <div class="tool-screenshot-caption">Figure 2.1: The TIPS Master Navigation Panel showing the Header, Tool Tree, and Persistent Output Folder.</div>
+</div>
+
+<h2>Core Components of the TIPS Interface</h2>
+<ol>
+  <li><strong>Header Banner:</strong> Displays the current TIPS version and active hardware acceleration status. A green <code>CUDA: Ready</code> badge indicates high-speed NVIDIA GPU acceleration is active; a yellow <code>CUDA: CPU Fallback</code> badge indicates that computations are running via multi-core CPU threads.</li>
+  <li><strong>Default Output Folder:</strong> Located at the top of the dock. All generated rasters, vectors, tables, and reports are automatically saved here with collision-free timestamps. Clicking the folder icon lets you choose a new workspace directory at any time; your choice persists across QGIS sessions.</li>
+  <li><strong>Search & Filter Bar:</strong> Type any tool keyword (e.g., "reproject", "anomaly", "swipe", "kml") to instantly filter the tool tree down to matching tools.</li>
+  <li><strong>Hierarchical Category Tree:</strong> All 34 tools are organized into 10 functional groups. Expanding any group reveals the individual tools with clear operational titles. Double-clicking or clicking any tool opens its dedicated configuration card.</li>
+  <li><strong>Standard Tool Page Layout:</strong> Every tool page features a top <code>← Back to Tools</code> navigation button, a clear section banner, organized parameter rows, an execution button with animated progress, and direct links to QGIS log messages.</li>
+</ol>
+
+<div class="callout callout-tip">
+  <strong>Pro-Tip:</strong> You never need to worry about overwriting previous outputs. TIPS uses a collision-free file naming convention (e.g. <code>Thermal_Anomaly_20261112_143022.tif</code>) so repeated runs preserve all historical analyses.
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-quick-tools">Quick Tools</h1>
+<p>Essential preliminary utilities for coordinate reprojection, spatial/radiometric metadata profiling, and temperature unit conversion.</p>
+
+<div class="tool-container no-break" id="tool-reproject_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">1. Convert to Decimal Degrees</div>
+    <div class="tool-badge">Quick Tools</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Transforms projected coordinate rasters (such as UTM or local cartesian grids) into geographic decimal degrees (WGS 84 / EPSG:4326). This is an essential preprocessing step for global thermal analysis, web mapping overlays, and sensor fusion where spatial layers originate from heterogeneous map projections.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Any loaded single-band or multi-band raster layer in the QGIS Layers panel.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>GeoTIFF raster in WGS 84 (EPSG:4326) coordinate reference system, saved into the designated TIPS output directory.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Always reproject thermal rasters using Bilinear interpolation to preserve smooth thermal temperature gradients across pixels.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/reproject_widget.png" alt="Convert to Decimal Degrees Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Convert to Decimal Degrees (reproject_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Selection Buttons (Select All / Clear / Active Layer)</strong></td>
+        <td><span class="badge-param">Action Buttons</span></td>
+        <td>Batch selection helpers. 'Active Layer' selects only the layer currently highlighted in the QGIS Layers panel.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Refresh Button</strong></td>
+        <td><span class="badge-param">Tool Button</span></td>
+        <td>Reloads the raster inventory from the current QGIS project.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Resampling Method</strong></td>
+        <td><span class="badge-param">Dropdown [Auto, Bilinear, Cubic, Nearest, Lanczos]</span></td>
+        <td>Interpolation algorithm used during geometric reprojection. 'Auto (by data type)' automatically selects Bilinear for continuous thermal/radiance rasters to prevent staircasing, and Nearest Neighbour for discrete/integer masks to avoid fabricating false class values.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Reload converted layers into the project</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>When enabled, reprojected GeoTIFFs are automatically added to the QGIS canvas and replace the unprojected source layers.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Convert to Degrees</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes GDAL warp in the background thread, ensuring the QGIS GUI remains responsive during large raster reprojections.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-statistics_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">2. Raster Info & Statistics</div>
+    <div class="tool-badge">Quick Tools</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Provides an instantaneous overview of raster spatial metadata, radiometric properties, and statistical distributions. Essential for verifying calibration units, identifying anomalous minimum/maximum values, checking NoData presence, and assessing dynamic range before applying analytical models.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Loaded raster dataset (single-band or multi-band).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Tabular statistical summary in GUI, system clipboard text, or exported CSV file.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Check the Minimum and Maximum values first. If values exceed 200-350, the scene is likely stored in Kelvin (or raw Digital Numbers) rather than Celsius.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/statistics_widget.png" alt="Raster Info & Statistics Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Raster Info & Statistics (statistics_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Scope Selection</strong></td>
+        <td><span class="badge-param">Dropdown ['Selected layer', 'All raster layers']</span></td>
+        <td>Determines whether to profile only the active layer or perform batch statistics calculation across all loaded project rasters.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Layer Selector</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Selects the specific raster to inspect.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Refresh</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Recalculates summary statistics directly from raster cells.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Copy</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Copies the complete statistics table to the system clipboard as tab-separated values (TSV) for pasting into Excel, Notion, or reports.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Export CSV</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Exports spatial metrics (dimensions, cell size, bounds, CRS) and radiometric metrics (Min, Max, Mean, StdDev, NoData count) to a CSV file.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-kelvin_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">3. Temperature Conversion</div>
+    <div class="tool-badge">Quick Tools</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Converts thermal raster values between Absolute Temperature in Kelvin (K) and Celsius (°C). Satellite and airborne radiometers frequently output Land Surface Temperature in Kelvin, whereas civil, structural, and environmental standards mandate Celsius.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Continuous thermal raster (single-band float or integer).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>32-bit floating point GeoTIFF loaded directly into the QGIS canvas.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Standard Earth surface temperatures typically range from -20°C to +60°C (approx. 253 K to 333 K). Use this tool before running anomaly or gradient tools that assume Celsius thresholds.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/kelvin_widget.png" alt="Temperature Conversion Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Temperature Conversion (kelvin_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Conversion Direction</strong></td>
+        <td><span class="badge-param">Radio Buttons ['Kelvin to Celsius', 'Celsius to Kelvin']</span></td>
+        <td>Selects the physical conversion formula: Kelvin to Celsius ($°C = K - 273.15$) or Celsius to Kelvin ($K = °C + 273.15$).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Selects the target raster layer to transform.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Convert Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Computes the linear offset and writes a new 32-bit floating point GeoTIFF, preserving all georeferencing and spatial metadata.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-visualization">Visualization</h1>
+<p>High-performance interactive visual exploration modules including multi-temporal timelapse, curtain swipes, geo-linked canvases, radiometric false-color ramps, and dynamic contrast stretching.</p>
+
+<div class="tool-container no-break" id="tool-timeseries_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">4. Time Series & Timelapse</div>
+    <div class="tool-badge">Visualization</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>An interactive temporal exploration suite designed for multi-temporal thermal sequences (e.g., SatVu diurnal acquisitions, daily drone monitoring flights, or industrial manufacturing cycles). Enables dynamic playback, frame scrubbing, speed control, and video/GIF export.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>A directory containing sequential GeoTIFF thermal frames, or loaded time series raster layers.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Interactive desktop animation player; exported MP4 video or animated GIF.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Enable 'Co-register all scenes' when animating high-resolution aerial or satellite bursts to eliminate camera jitter.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/timeseries_widget.png" alt="Time Series & Timelapse Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Time Series & Timelapse (timeseries_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Acquisition Folder</strong></td>
+        <td><span class="badge-param">Line Edit & Browse Button</span></td>
+        <td>File path to the directory holding sequential thermal acquisitions.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Base Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Reference raster used to align the temporal stack and define canvas projection and extent.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Co-register all scenes first</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Automatically runs sub-pixel spatial co-registration across the sequence to eliminate sensor drift before playback.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Open Timelapse Player</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Launches the standalone player dialog equipped with play/pause, loop toggle, frame slider, frames-per-second (FPS) control, and animation export.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-swipe_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">5. Swipe</div>
+    <div class="tool-badge">Visualization</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Launches a high-performance interactive curtain swipe tool that allows analysts to compare up to 3 overlapping raster layers using a movable split divider. Ideal for validating co-registration, comparing thermal anomalies with high-resolution optical imagery, or assessing pre- and post-event thermal changes.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>At least two overlapping raster or vector layers in the QGIS canvas.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Interactive visual inspection window with real-time hardware-accelerated rendering.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Place the high-resolution EO optical layer on the bottom and the thermal heatmap on top to instantly spot which buildings or structures emit excess heat.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/swipe_widget.png" alt="Swipe Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Swipe (swipe_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Open Swipe Compare</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Opens the dedicated comparison window with draggable split curtains (horizontal or vertical), layer visibility toggles, and layer stack ordering.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-geolink_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">6. Geo-Linking</div>
+    <div class="tool-badge">Visualization</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Opens a dual-pane side-by-side synchronized comparison canvas. Panning or zooming in either pane immediately updates the other pane to the exact coordinate bounds, and cursor crosshairs track simultaneously across both displays.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Any two loaded layers (e.g. Day vs Night thermal, Thermal vs Optical RGB, or Thermal vs Elevation DEM).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Synchronized dual-view window.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use Geo-Linking when comparing complex industrial complexes to maintain context while zooming into individual pipes or cooling towers.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/geolink_widget.png" alt="Geo-Linking Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Geo-Linking (geolink_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Open Dual-Pane View</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Launches the dual synchronized viewports with linked extents, linked zoom levels, and crosshair coordinate tracking.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-color_ramp_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">7. Colour Ramp</div>
+    <div class="tool-badge">Visualization</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Applies scientifically calibrated false-color palettes tailored for thermal radiometry. Unlike standard GIS color ramps, TIPS thermal ramps provide perceptually uniform contrast that highlights subtle thermal boundaries and eliminates false perceptual artifacts.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band thermal raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Instant canvas styling or exported 8-bit RGB GeoTIFF.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use Ironbow for intuitive public presentations, and Inferno or 2%-98% Auto Stretch for fine diagnostic crack and pipe leak analysis.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/color_ramp_widget.png" alt="Colour Ramp Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Colour Ramp (color_ramp_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Target raster to colorize.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Palette</strong></td>
+        <td><span class="badge-param">Dropdown ['VIBGYOR Rainbow', 'Ironbow', 'Inferno', 'Magma', 'White Hot', 'Black Hot']</span></td>
+        <td>Color lookup table. 'Ironbow' mimics standard FLIR thermal cameras; 'Inferno'/'Magma' offer high dynamic range for heat mapping; 'White Hot'/'Black Hot' provide classic greyscale radiometry.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Auto Stretch Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Auto Stretch (2%–98%)', 'Full Range (Min–Max)', 'Standard Dev (2σ)', 'Custom Range']</span></td>
+        <td>Statistical contrast enhancement method. 'Auto Stretch (2%-98%)' discards extreme tail outliers for maximum visual clarity.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Band Selector</strong></td>
+        <td><span class="badge-param">Dropdown</span></td>
+        <td>Target raster band to apply symbology to.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Min / Max Bounds</strong></td>
+        <td><span class="badge-param">Double SpinBoxes & LineEdits</span></td>
+        <td>Explicit lower and upper temperature thresholds when 'Custom Range' is selected.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Invert Palette</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Inverts the color ramp so cold temperatures map to bright colors and hot to dark.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Apply Color Ramp to Layer</strong></td>
+        <td><span class="badge-param">Action Button</span></td>
+        <td>Immediately re-styles the selected layer in the active QGIS canvas.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Export Colorized GeoTIFF</strong></td>
+        <td><span class="badge-param">Secondary Action Button</span></td>
+        <td>Bakes the colorized palette into an 8-bit 3-band RGB/RGBA GeoTIFF for external presentations and CAD/GIS systems without thermal shaders.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-layer_display_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">8. Display & Enhancement</div>
+    <div class="tool-badge">Visualization</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Comprehensive radiometric display enhancement and transparency management. Offers professional stretch controls, non-linear gamma adjustment, dynamic clipping, and selective pixel value hiding (e.g., masking out zero-value backgrounds).</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Active raster layer in the QGIS canvas.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Real-time canvas rendering modifications.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Click 'Apply to all rasters' when analyzing a diurnal or seasonal sequence. This ensures visual brightness represents identical absolute temperatures across all scenes.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/layer_display_widget.png" alt="Display & Enhancement Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Display & Enhancement (layer_display_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Band</strong></td>
+        <td><span class="badge-param">Dropdown</span></td>
+        <td>Active band whose values drive the greyscale or color display.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Contrast Stretch</strong></td>
+        <td><span class="badge-param">Dropdown ['Percent clip (cumulative cut)', 'Min / max', 'Standard deviation', 'Custom range', 'None']</span></td>
+        <td>Mathematical mapping of raw raster values onto the 8-bit monitor display. Percent clip ignores the extreme tails to prevent single hot pixels from washing out the scene.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Percent Clip Lower / Upper</strong></td>
+        <td><span class="badge-param">Double SpinBoxes (Default: 2.0% and 98.0%)</span></td>
+        <td>Lower and upper cut percentages.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Standard Deviation Multiplier</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 2.0σ)</span></td>
+        <td>Sets display range to Mean ± N * Standard Deviation.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Custom Range Min / Max</strong></td>
+        <td><span class="badge-param">Double SpinBoxes</span></td>
+        <td>Allows typing identical fixed ranges across multiple scenes to guarantee exact radiometric visual comparability.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Statistics Scope</strong></td>
+        <td><span class="badge-param">Dropdown ['Whole raster', 'Current map view']</span></td>
+        <td>Measures contrast statistics over the entire image or adapts dynamically to what is currently visible on screen.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Sampling Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Estimated (fast)', 'Exact (reads every pixel)']</span></td>
+        <td>Estimated mode uses pyramid subsampling for instant preview; Exact scans every single cell for reproducible fidelity.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Brightness / Contrast / Gamma / Saturation Sliders</strong></td>
+        <td><span class="badge-param">Slider Controls</span></td>
+        <td>Interactive sliders. Gamma values < 1 lift cool background details; Gamma > 1 enhances bright hotspots.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Greyscale Conversion</strong></td>
+        <td><span class="badge-param">Dropdown ['Off (colour)', 'Grey - luminosity', 'Grey - average', 'Grey - lightness']</span></td>
+        <td>Renders color imagery into greyscale using weighted radiometric formulas.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Invert (white becomes hot)</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Swaps the endpoints of the display range.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Draw NoData as transparent</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Ensures border regions outside the acquisition footprint remain transparent.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Also hide this value</strong></td>
+        <td><span class="badge-param">Checkbox & SpinBox</span></td>
+        <td>Makes a specific numeric pixel value fully transparent (e.g. set to 0 to show only detected mask regions).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Apply to all rasters</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Propagates current stretch and enhancement parameters across all loaded rasters in the project.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Reset</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Restores the layer's default QGIS renderer.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-calibration-alignment">Calibration & Alignment</h1>
+<p>Scientific radiometric calibration, raw video frame burst stacking, cross-modality thermal-to-optical co-registration, AI-driven super-resolution, and EO-thermal pan-sharpened fusion.</p>
+
+<div class="tool-container no-break" id="tool-frame_stack_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">9. Frame Composite</div>
+    <div class="tool-badge">Calibration & Alignment</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Combines raw multi-frame video bursts (e.g. SatVu satellite acquisitions or high-frame-rate aerial sensors) into a single high-signal-to-noise ratio (SNR) composite. Removes fixed pattern detector noise (FPN) and incorporates terrain models for off-nadir orthorectification.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Acquisition folder containing sequential raw frames, an archive, or any single frame file.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Calibrated, high-SNR orthorectified GeoTIFF composite.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Always leave 'Remove detector's fixed pattern' checked for push-broom or multi-frame video thermal sensors to eliminate sensor-striping artifacts.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/frame_stack_widget.png" alt="Frame Composite Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Frame Composite (frame_stack_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Primary Acquisition Folder / File</strong></td>
+        <td><span class="badge-param">Line Edit & Browse Button</span></td>
+        <td>Path to raw frame burst. Selecting any frame in QGIS automatically fills this.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Combination Method</strong></td>
+        <td><span class="badge-param">Dropdown ['Robust mean (recommended)', 'Median']</span></td>
+        <td>Robust mean iteratively rejects outlier spikes, sun glints, and bad pixels, yielding the lowest noise floor. Median is more conservative but ~25% noisier.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Remove detector's fixed pattern</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Measures and subtracts detector pixel offset striping that drifts across frames during satellite forward motion.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Terrain Elevation Model (DEM)</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Optional elevation raster for orthorectification. Corrects pixel parallax caused by off-nadir viewing angles over hilly terrain.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Terrain heights above ellipsoid</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Toggles whether input DEM elevations are relative to the WGS 84 ellipsoid or sea level (EGM96 geoid).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Pixel Size</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 'Native')</span></td>
+        <td>Ground sampling distance. Leaving at 'Native' retains the sensor's physical resolution without artificial interpolation.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output File</strong></td>
+        <td><span class="badge-param">Line Edit & Tool Button</span></td>
+        <td>Destination path for the composite GeoTIFF.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Build Composite</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes frame alignment, radiometric stacking, and orthorectification.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-coreg_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">10. Co-registration</div>
+    <div class="tool-badge">Calibration & Alignment</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Performs automated sub-pixel geometric alignment between a thermal scene and an optical Earth Observation (EO) base image or a baseline thermal reference. Overcomes thermal-optical cross-modality registration challenges using advanced gradient matching.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Moving thermal layer and static reference layer (optical or baseline thermal).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Spatially co-registered GeoTIFF matching the reference layer's grid.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use 'Similarity / Affine' for satellite scenes with flat terrain; switch to 'Quadratic Warping' for low-altitude drone surveys over complex industrial infrastructure.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/coreg_widget.png" alt="Co-registration Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Co-registration (coreg_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>The unaligned/moving thermal image.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Reference Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>The geometrically accurate master image (optical EO or reference thermal).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Resampling Method</strong></td>
+        <td><span class="badge-param">Dropdown ['Nearest Neighbour', 'Bilinear', 'Cubic']</span></td>
+        <td>Interpolation applied to the warped output. Nearest Neighbour strictly preserves raw radiometric values; Bilinear produces smoother edges.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Transformation Model</strong></td>
+        <td><span class="badge-param">Dropdown ['1 — Similarity / Affine (Recommended)', '2 — Quadratic Warping']</span></td>
+        <td>Similarity corrects global translation, rotation, and uniform scale without shear distortions. Quadratic Warping handles non-linear optical lens distortion or variable terrain relief.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Run Co-registration</strong></td>
+        <td><span class="badge-param">Action Button</span></td>
+        <td>Detects features, solves transformation matrices, and warps the raster.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Load Corrected Image in QGIS</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Loads the aligned result directly into the map canvas.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-sr_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">11. Super-Resolution</div>
+    <div class="tool-badge">Calibration & Alignment</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Deep-learning driven Super-Resolution module tailored specifically for thermal infrared imagery. Upscales spatial resolution by 2x or 4x (up to 16x custom), sharpening edge gradients and structural features while strictly preserving radiometric heat balance.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Continuous thermal raster (single-band).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>High-resolution GeoTIFF with preserved radiometric calibration.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Run Super-Resolution before running vectorization or edge detection to obtain clean, sharp polygon boundaries around buildings and equipment.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/sr_widget.png" alt="Super-Resolution Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Super-Resolution (sr_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Target thermal scene to enhance.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Scale Factor</strong></td>
+        <td><span class="badge-param">Dropdown ['4.0x (High Clarity)', '2.0x (Fast Preview)', 'Custom Scale']</span></td>
+        <td>Upscaling multiplier. 4.0x delivers maximum structural detail; 2.0x provides rapid turnaround.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Custom Scale SpinBox</strong></td>
+        <td><span class="badge-param">Double SpinBox (Range: 1.0 to 16.0)</span></td>
+        <td>Allows arbitrary non-integer upscaling ratios.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Tile Size & Hardware Engine</strong></td>
+        <td><span class="badge-param">Automatic (Fixed 64px sliding tiles)</span></td>
+        <td>Automatically utilizes NVIDIA CUDA GPU acceleration when available via the `TIPS_env` backend, falling back seamlessly to CPU multi-threading.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Run Super-Resolution</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Processes the scene tile-by-tile with edge blending and outputs the enhanced GeoTIFF.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-fusion_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">12. EO-Thermal Fusion</div>
+    <div class="tool-badge">Calibration & Alignment</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Fuses coarse thermal imagery with high-resolution panchromatic or multi-spectral optical Earth Observation (EO) imagery. Transfers crisp physical structures (roofs, roads, machinery edges) into the thermal dataset without corrupting temperature measurements.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Thermal infrared layer and high-resolution optical EO layer.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>High-resolution fused RGB/GeoTIFF displaying sharp optical features colored by thermal temperature.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Ensure both layers are co-registered first using the Co-registration tool for razor-sharp structural fusion.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/fusion_widget.png" alt="EO-Thermal Fusion Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: EO-Thermal Fusion (fusion_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Low/medium-resolution thermal temperature raster.</td>
+      </tr>
+
+      <tr>
+        <td><strong>EO Optical Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>High-resolution panchromatic or RGB optical raster.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Fusion Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Thermal Heatmap', 'Natural Structural']</span></td>
+        <td>'Thermal Heatmap' renders thermal intensity modulated by optical luminance; 'Natural Structural' blends panchromatic high frequencies into thermal channels via Brovey/HSV transform.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Ramp</strong></td>
+        <td><span class="badge-param">Dropdown ['VIBGYOR Rainbow', 'Ironbow', 'Inferno', 'Magma']</span></td>
+        <td>False-color palette applied to the thermal component.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Run Fusion</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Computes the fused multi-spectral/RGB composite.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-raster-processing">Raster Processing</h1>
+<p>Core thermal map algebra calculator, spatial block aggregation, polygon mask extraction, and bi-directional raster-point sampling.</p>
+
+<div class="tool-container no-break" id="tool-calculator_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">13. Raster Calculator</div>
+    <div class="tool-badge">Raster Processing</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>A comprehensive thermal map algebra engine supporting multi-raster expressions, scientific presets, conditional branching, mathematical operators, and automated grid alignment.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>One, two, or three loaded raster layers (designated as A, B, and C).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>32-bit floating point GeoTIFF computed and added to the project.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use the 'Standardised anomaly (z-score)' preset `(A - mean) / std` to find locations that are statistically hotter than their regional norms.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/calculator_widget.png" alt="Raster Calculator Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Raster Calculator (calculator_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Raster Input Selectors</strong></td>
+        <td><span class="badge-param">RasterCombos [A, B, C]</span></td>
+        <td>Assigns loaded project layers to variable letters A, B, and C.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Add Raster</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Adds an additional raster input variable.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Presets</strong></td>
+        <td><span class="badge-param">Dropdown with 17 Scientific Formulas</span></td>
+        <td>Pre-built thermal formulas: Hot pixels above threshold, Temperature window, Warming > 2°C, Multi-date standard deviation, Z-score standardized anomaly, Kelvin/Celsius conversions, and binary masks.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Operator Keypad</strong></td>
+        <td><span class="badge-param">Buttons ['+', '-', '*', '/', '**', '(', ')', '>', '>=', '<', '<=', '==', '!=', 'and', 'or', 'not']</span></td>
+        <td>Interactive buttons for inserting arithmetic, relational, and boolean operators into the expression.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Condition Builder</strong></td>
+        <td><span class="badge-param">Interactive Rule Assistant</span></td>
+        <td>Constructs `if-then-else` statements visually (e.g. `If A > 30 then keep Original values of A else NoData`).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Grid Alignment Reference</strong></td>
+        <td><span class="badge-param">Dropdown ['A', 'B']</span></td>
+        <td>Determines which raster's cell size, bounding extent, and CRS define the output grid.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interpolation</strong></td>
+        <td><span class="badge-param">Dropdown ['Bilinear', 'Nearest', 'Cubic']</span></td>
+        <td>Resampling method applied to rasters not already matching the target grid.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Display Inheritance</strong></td>
+        <td><span class="badge-param">Dropdown ['Automatic', 'None', 'A', 'B']</span></td>
+        <td>Applies the color stretch and palette of the chosen input raster directly to the output layer.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Path & Calculate</strong></td>
+        <td><span class="badge-param">Line Edit & Primary Button</span></td>
+        <td>Target file path and calculation execution button.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-aggregate_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">14. Aggregate</div>
+    <div class="tool-badge">Raster Processing</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Spatial downsampling and cell coarsening tool. Reduces raster dimensions by combining rectangular blocks of cells using statistical aggregation operators.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band or multi-band raster layer.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Aggregated GeoTIFF raster.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use 'Maximum' aggregation when coarsening thermal data for regional heat island studies to avoid diluting small industrial chimneys or boiler vents.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/aggregate_widget.png" alt="Aggregate Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Aggregate (aggregate_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Aggregation Factor</strong></td>
+        <td><span class="badge-param">SpinBox (Range: 2 to 512, Default: 3)</span></td>
+        <td>Cell grouping factor (e.g., 3 means 3x3 blocks = 9 input cells per aggregated cell).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Aggregation Function</strong></td>
+        <td><span class="badge-param">Dropdown ['Mean', 'Median', 'Minimum', 'Maximum', 'Sum', 'Range', 'Standard deviation', 'Variety', 'Majority', 'Minority', 'Count of valid cells', 'Centre cell']</span></td>
+        <td>Statistical operator applied to each cell block. Use 'Mean' for general downsampling, 'Maximum' to preserve thermal hotspots, or 'Majority' for categorical masks.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Image Size Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Keep image size (block-filled)', 'Coarse cells (factor x cell size)']</span></td>
+        <td>'Coarse cells' produces a smaller file with larger cell dimensions; 'Keep image size' retains original resolution but fills blocks with aggregated values.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Boundary Handling</strong></td>
+        <td><span class="badge-param">Dropdown ['Expand (include partial blocks)', 'Truncate (complete blocks only)']</span></td>
+        <td>Controls whether border cells that don't fill a complete block are included or discarded.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Ignore NoData within blocks</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Excludes missing/NoData pixels from block calculations rather than turning the whole block into NoData.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Aggregate Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Computes the aggregated raster.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-extract_mask_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">15. Extract by Mask</div>
+    <div class="tool-badge">Raster Processing</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Subsets and clips thermal rasters using vector geometries, drawn polygons, or the project Area of Interest (AOI).</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Source raster and masking geometry (drawn, file, or layer).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Clipped GeoTIFF raster matching the mask boundaries.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Check 'Crop extent to mask' to drastically reduce raster file size and speed up subsequent calculations.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/extract_mask_widget.png" alt="Extract by Mask Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Extract by Mask (extract_mask_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Target raster to clip.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Mask Source</strong></td>
+        <td><span class="badge-param">Radio Buttons ['Draw', 'File', 'Layer']</span></td>
+        <td>Origin of the mask boundary. 'Draw' enables on-canvas drawing; 'File' browses vector files (.shp, .gpkg, .kml, .geojson, .dxf); 'Layer' selects an existing map layer.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Drawing Controls</strong></td>
+        <td><span class="badge-param">Buttons ['Polygon', 'Rectangle', 'Clear']</span></td>
+        <td>Interactive map tools to draw bounding geometries.</td>
+      </tr>
+
+      <tr>
+        <td><strong>AOI Button</strong></td>
+        <td><span class="badge-param">Tool Button</span></td>
+        <td>Instantly loads the project Area of Interest nominated in Vector Manager.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Crop extent to mask</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Shrinks the output raster dimensions to the bounding box of the mask instead of maintaining original image extent.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Include cells touched by boundary</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Applies all-touched rule: any raster cell whose boundary is touched by the polygon is retained.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Extract Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Cuts the raster and loads the result.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-raster_to_point_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">16. Raster to Point</div>
+    <div class="tool-badge">Raster Processing</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Converts raster cells into a vector point dataset, storing temperature values in the attribute table. Includes threshold filtering, row/column decimation, and automatic geographic coordinate calculation.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band raster layer.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Vector point layer (GeoPackage, Shapefile, or CSV) with temperature and coordinate attributes.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Export to CSV when field inspection teams need coordinate tables for handheld GPS receivers.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/raster_to_point_widget.png" alt="Raster to Point Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Raster to Point (raster_to_point_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Source raster.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Min / Max Thresholds</strong></td>
+        <td><span class="badge-param">Checkboxes & Double SpinBoxes</span></td>
+        <td>Optional filters to export only cells within a specific temperature window (e.g. Min 30°C to export only hot spots).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Decimation Step</strong></td>
+        <td><span class="badge-param">SpinBox (Range: 1 to 100, Default: 1)</span></td>
+        <td>Sampling interval. A step of 2 exports every 2nd row and column (1/4 of total points), preventing file bloat on multi-million cell rasters.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Add WGS 84 lat/lon fields</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Calculates geographic decimal degree coordinates and appends `lat` and `lon` fields to the attribute table.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Add to map</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Automatically loads the created vector layer into the QGIS canvas.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Format</strong></td>
+        <td><span class="badge-param">Dropdown ['GeoPackage', 'Shapefile', 'CSV']</span></td>
+        <td>Container format for the exported points.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Convert Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Extracts points and writes vector dataset.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-extract_values_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">17. Extract Values to Points</div>
+    <div class="tool-badge">Raster Processing</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Samples raster values at the exact locations of a vector point layer or user-drawn sampling points. Perfect for ground-truthing satellite thermal observations against in-situ weather station or infrared thermometer readings.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>One or more raster layers and sampling points.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Enriched vector layer with extracted temperature values per raster.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use 'Nearest cell' when evaluating discrete sensor noise, and 'Bilinear' when comparing against broad-area ground flux towers.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/extract_values_widget.png" alt="Extract Values to Points Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Extract Values to Points (extract_values_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Point Management</strong></td>
+        <td><span class="badge-param">Buttons ['Draw points', 'Refresh', 'All', 'None']</span></td>
+        <td>Interactive tools to add sampling points on the map or select from an existing point layer.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interpolation Method</strong></td>
+        <td><span class="badge-param">Dropdown ['Nearest cell (exact values)', 'Bilinear']</span></td>
+        <td>'Nearest cell' extracts the unaltered value of the cell containing the point; 'Bilinear' calculates a sub-pixel distance-weighted average.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Symbology Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Unique colour per point', 'Colour by first value']</span></td>
+        <td>Controls how sampling points are symbolized in the QGIS canvas.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Format</strong></td>
+        <td><span class="badge-param">Dropdown ['GeoPackage', 'Shapefile', 'GeoJSON', 'KML', 'CSV']</span></td>
+        <td>Output vector file format.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Extract Values Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Samples all rasters and populates attribute fields.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-classification">Classification</h1>
+<p>Continuous-to-discrete partitioning algorithms (Jenks Natural Breaks, Quantiles, Equal Intervals), reclassification lookup tables, and radiometric frequency histograms.</p>
+
+<div class="tool-container no-break" id="tool-classification_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">18. Classify</div>
+    <div class="tool-badge">Classification</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Groups continuous thermal values into discrete classes or hazard levels (e.g., Extreme Heat, High, Moderate, Ambient, Cool) using established cartographic and statistical classification algorithms.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band continuous thermal raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Classified thematic GeoTIFF with embedded class labels and symbology.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Natural Breaks (Jenks) is the industry standard for discovering natural clusters of building heat loss or urban heat islands.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/classification_widget.png" alt="Classify Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Classify (classification_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Target raster to classify.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Classification Method</strong></td>
+        <td><span class="badge-param">Dropdown ['Natural Breaks (Jenks)', 'Equal Interval', 'Quantile (Equal Count)', 'Standard Deviation', 'Geometric Interval', 'Manual Breaks']</span></td>
+        <td>Statistical partitioning method. 'Natural Breaks (Jenks)' optimizes intra-class variance; 'Quantile' distributes equal pixel counts per class; 'Manual Breaks' lets the user specify custom temperature thresholds.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Number of Classes</strong></td>
+        <td><span class="badge-param">SpinBox (Range: 2 to 24, Default: 5)</span></td>
+        <td>Number of target classification bins.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Ramp</strong></td>
+        <td><span class="badge-param">Dropdown ['Thermal', 'Turbo', 'Viridis', 'Magma', 'Red-Blue', 'Grayscale']</span></td>
+        <td>Thematic color scheme assigned to classes.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Manual Break Values</strong></td>
+        <td><span class="badge-param">Line Edit</span></td>
+        <td>Comma-separated break points (e.g. `15, 25, 35, 45`), also editable by dragging histogram handles.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Analyse Button</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Computes data distribution, displays class boundaries, and shows percentage of image area per class.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Create Classified Raster</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Generates integer-indexed thematic GeoTIFF with color table.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-reclassify_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">19. Reclassify</div>
+    <div class="tool-badge">Classification</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Re-indexes or re-maps raster pixel values and value ranges to new integer codes using an interactive lookup table. Essential for multi-criteria evaluation, risk scoring, and binary thresholding.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Loaded raster layer.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Reclassified integer GeoTIFF.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Save your reclassification tables to CSV to standardize thermal vulnerability scoring across multiple flight dates or satellite passes.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/reclassify_widget.png" alt="Reclassify Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Reclassify (reclassify_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Reclassify Mode</strong></td>
+        <td><span class="badge-param">Radio Buttons ['Unique values', 'Ranges']</span></td>
+        <td>'Unique values' maps discrete individual numbers; 'Ranges' maps intervals (Min to Max) into a destination class.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Auto-Break Method & SpinBox</strong></td>
+        <td><span class="badge-param">Dropdown & SpinBox</span></td>
+        <td>Automatically populates the lookup table using Jenks, Equal Interval, or Quantiles.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Table Editing Buttons</strong></td>
+        <td><span class="badge-param">Buttons ['Classify', 'Assign', 'NoData', 'Reset', 'Add', 'Delete', 'Load CSV', 'Save CSV']</span></td>
+        <td>Full table control suite. Save and Load CSV allows storing standard industrial reclassification rules for reuse.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Unmatched Values to NoData</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Any pixel value not covered in the table is turned into NoData.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Palette</strong></td>
+        <td><span class="badge-param">Dropdown</span></td>
+        <td>Visual theme applied to the reclassified output.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Reclassify Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes table remapping and generates output raster.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-histogram_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">20. Pixel Frequency</div>
+    <div class="tool-badge">Classification</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Computes detailed radiometric histograms, probability density distributions, cumulative frequency curves, and percentile tables for loaded thermal scenes.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band or multi-band raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Interactive histogram chart and statistical distribution metrics.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> A bimodal histogram typically indicates distinct land-cover regimes—such as cool water/vegetation versus hot asphalt/industrial roofs.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/histogram_widget.png" alt="Pixel Frequency Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Pixel Frequency (histogram_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Target layer to analyze.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Band Selector</strong></td>
+        <td><span class="badge-param">SpinBox</span></td>
+        <td>Band number to analyze.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Bin Count</strong></td>
+        <td><span class="badge-param">Dropdown ['32', '64', '128', '256', '512', '1024']</span></td>
+        <td>Histogram resolution. 256 bins provides balanced granularity; 1024 bins reveals fine radiometric quantization steps.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Compute Button</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Calculates frequency distribution and draws interactive chart.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Table & Full View</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Opens full-screen modal with detailed bin tables, cumulative frequencies, and export options.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-detection">Detection</h1>
+<p>Spatial neighborhood anomaly detection and industrial activity mask extraction with full interactive manual refinement (polygon add/erase, paint/erase brush).</p>
+
+<div class="tool-container no-break" id="tool-anomaly_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">21. Thermal Anomaly Detection</div>
+    <div class="tool-badge">Detection</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Automated thermal anomaly detection engine with built-in interactive mask editing. Identifies localized thermal hotspots that deviate significantly from their surroundings using local statistical z-score filtering.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Calibrated thermal infrared raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Binary anomaly GeoTIFF raster and vector polygon layer.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use 'Balanced (2.5 sigma)' for initial detection, then use the Erase Brush to quickly clean up sun glints or reflective metal surfaces.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/anomaly_widget.png" alt="Thermal Anomaly Detection Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Thermal Anomaly Detection (anomaly_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Input thermal scene.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Sensitivity Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Balanced (2.5 sigma)', 'High confidence (3.0 sigma)', 'Sensitive (2.0 sigma)']</span></td>
+        <td>Statistical detection threshold. Higher sigma requires stronger deviation above the local mean, eliminating false alarms at the expense of subtle anomalies.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Detect Anomalies</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Runs neighborhood filter, extracts anomaly clusters, and loads both a binary mask and styled polygon layer.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Mask Editor: Add Area</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Draws a polygon on canvas to manually include missed anomalies.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Mask Editor: Erase Area</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Draws a polygon on canvas to cut out false positives (e.g. sunlit metal roofs).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Mask Editor: Delete Polygon</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Click on any detected polygon to delete it.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Mask Editor: Brush Tool</strong></td>
+        <td><span class="badge-param">Button & SpinBox (1-500 px)</span></td>
+        <td>Paints mask pixels directly. Mouse wheel resizes brush diameter dynamically.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Mask Editor: Erase Brush</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Rubs out mask pixels with adjustable brush tip.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Undo / Save & Sync / Discard</strong></td>
+        <td><span class="badge-param">Action Buttons</span></td>
+        <td>Version control for mask edits. 'Save and Sync' updates the underlying mask raster.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-activity_mask_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">22. Activity Mask</div>
+    <div class="tool-badge">Detection</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Delineates active thermal operations (e.g. industrial furnaces, flaring vents, power plants, engines, data centers) against complex varying backgrounds using dual-constraint statistical filtering.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Thermal scene raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Active facility mask GeoTIFF and vector boundary polygons.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use the 'Thermal profile along a line' tool first. Drag a line across an active vent and background soil to read the exact ΔT contrast before running extraction.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/activity_mask_widget.png" alt="Activity Mask Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Activity Mask (activity_mask_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Thermal image to inspect.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Search Area (ROI)</strong></td>
+        <td><span class="badge-param">Buttons ['Draw box', 'Whole scene'] & Checkbox</span></td>
+        <td>Allows drawing a bounding box to restrict the algorithm to a specific industrial facility or plant perimeter.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Sigma Multiplier</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 2.80σ)</span></td>
+        <td>Statistical elevation above local background required for detection.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Neighbourhood Window</strong></td>
+        <td><span class="badge-param">Dropdown ['31 px - fine, small sources', '51 px - standard', '71 px - large structures', '101 px - extended facilities']</span></td>
+        <td>Size of moving spatial filter defining the local background. Must be larger than the physical structures being detected.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Minimum Contrast (ΔT)</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 3.0°C)</span></td>
+        <td>Absolute temperature difference required above background. Suppresses false alarms over uniform ground where local standard deviation is negligible.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Minimum Area Filter</strong></td>
+        <td><span class="badge-param">SpinBox (Default: 4 px)</span></td>
+        <td>Discards isolated clusters smaller than N pixels as sensor noise.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Thermal profile along a line</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Interactive canvas line tool that plots temperatures across a target to help calibrate the delta-T threshold.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Extract Activity Mask</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes detection algorithm.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Integrated Mask Editor Suite</strong></td>
+        <td><span class="badge-param">Polygon & Brush Tools</span></td>
+        <td>Complete set of vector/raster manual refinement tools with undo and sync.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-advanced-analysis">Advanced Analysis</h1>
+<p>Spatial statistical hot spot analysis (Getis-Ord Gi*), temporal linear trend regression, bi-temporal change detection, spatial thermal gradient mapping, zonal statistics, diurnal contrast, and 3D surface modeling.</p>
+
+<div class="tool-container no-break" id="tool-hotspot_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">23. Hot Spot Analysis (Gi*)</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Computes spatial clustering statistics using the Getis-Ord Gi* formula. Identifies statistically significant spatial clusters of high temperatures (hot spots) and low temperatures (cold spots), accounting for spatial autocorrelation.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band continuous thermal raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Z-score GeoTIFF and categorized confidence map (90%, 95%, 99% Hot/Cold spots).</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Enable FDR correction whenever running on large satellite scenes to prevent false positive hotspot clusters.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/hotspot_widget.png" alt="Hot Spot Analysis (Gi*) Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Hot Spot Analysis (Gi*) (hotspot_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Thermal dataset to analyze.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Neighbourhood Radius</strong></td>
+        <td><span class="badge-param">SpinBox (Range: 1 to 100 px, Default: 5 px)</span></td>
+        <td>Spatial lag distance. Should correspond to the physical scale of the features of interest (e.g., building size).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Remove Regional Background</strong></td>
+        <td><span class="badge-param">Checkbox & SpinBox (Default: 40 px)</span></td>
+        <td>Subtracts low-frequency broad regional temperature trends so local anomalies are not obscured by regional elevation or coastal gradients.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Empirical Null</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Corrects for spatial autocorrelation inherent to gridded thermal imagery.</td>
+      </tr>
+
+      <tr>
+        <td><strong>False Discovery Rate (FDR) Correction</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Adjusts p-value significance thresholds to control multiple testing error across millions of pixels.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Run Hot Spot Analysis</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Computes Gi* z-scores and significance categories.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-trend_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">24. Temporal Trend</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Performs pixel-wise ordinary least squares (OLS) linear regression across a multi-temporal stack of thermal images, calculating warming or cooling trends over time.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Three or more co-registered thermal rasters spanning sequential acquisition dates.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Slope GeoTIFF (°C/year or °C/day), R² coefficient of determination raster, and p-value significance mask.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Ensure all input scenes are in Celsius and co-registered to the exact same pixel grid before running trend analysis.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/trend_widget.png" alt="Temporal Trend Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Temporal Trend (trend_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Layer Inventory & Refresh</strong></td>
+        <td><span class="badge-param">Table & Button</span></td>
+        <td>Lists and selects all multi-temporal layers included in the regression.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Trend Rate Units</strong></td>
+        <td><span class="badge-param">Dropdown ['Degrees per year', 'Degrees per day']</span></td>
+        <td>Time base for calculating the slope of the regression line.</td>
+      </tr>
+
+      <tr>
+        <td><strong>P-Value Significance Alpha</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 0.050)</span></td>
+        <td>Statistical significance threshold. Pixels with p > alpha are masked as statistically non-significant.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Compute Trend</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes pixel-wise linear regression across the temporal stack.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-change_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">25. Change Detection</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Performs bi-temporal change detection between two thermal dates (Before vs After), detecting significant warming, significant cooling, or stable conditions with noise suppression.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Two co-registered thermal rasters representing Baseline (Date 1) and Comparison (Date 2).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Differential temperature GeoTIFF and 3-class thematic raster (Cooling, Stable, Warming).</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Co-register both dates with TIPS Co-registration first; even a 1-pixel shift creates artificial dipole edge changes along building outlines.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/change_widget.png" alt="Change Detection Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Change Detection (change_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Before Raster (Baseline)</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Earlier acquisition date.</td>
+      </tr>
+
+      <tr>
+        <td><strong>After Raster (Comparison)</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Later acquisition date.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Significance Threshold</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 3.00 sigma)</span></td>
+        <td>Threshold multiplier above standard deviation of difference to qualify as significant change.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Minimum Patch Size</strong></td>
+        <td><span class="badge-param">SpinBox (Default: 6 px)</span></td>
+        <td>Suppresses speckle noise by discarding change clusters smaller than N pixels.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Detect Change</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Computes raw difference ($T_{after} - T_{before}$) and classified change map.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-gradient_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">26. Thermal Gradient</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Computes spatial thermal gradient magnitude ($|\nabla T|$) and aspect. Highlights thermal boundaries, insulation breakdown lines, underground pipeline routes, and heat dissipation fronts.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Continuous thermal raster.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Thermal gradient magnitude raster (°C per pixel or °C per meter).</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Buried district heating pipes or leaking steam lines stand out clearly as linear ridges on thermal gradient maps.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/gradient_widget.png" alt="Thermal Gradient Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Thermal Gradient (gradient_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Target thermal scene.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Surroundings Radius</strong></td>
+        <td><span class="badge-param">SpinBox (Range: 1 to 200 px, Default: 7 px)</span></td>
+        <td>Neighborhood window radius for computing local gradient vectors. Larger values capture broad thermal fronts; smaller values resolve sharp edges.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Compute Gradient</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Calculates horizontal and vertical derivatives ($dT/dx, dT/dy$) and outputs magnitude.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-zonal_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">27. Zonal Statistics</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Calculates comprehensive zonal statistics (mean, minimum, maximum, sum, standard deviation, median, range, and cell count) of thermal rasters within defined polygon zones.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Thermal raster and polygon vector layer (or interactively drawn zones).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Vector layer or CSV table populated with statistical metrics for each zone.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use Zonal Statistics with building footprint polygons to rank structural heat loss efficiency across an entire municipality.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/zonal_widget.png" alt="Zonal Statistics Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Zonal Statistics (zonal_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Polygon Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Vector layer containing zone geometries (e.g. building footprints, agricultural plots, forest parcels).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Interactive Zone Tools</strong></td>
+        <td><span class="badge-param">Buttons ['Load from layer', 'Draw zone', 'Clear zones']</span></td>
+        <td>Draw custom polygon zones directly on the canvas without needing a pre-existing vector file.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Include boundary-touched cells</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>When checked, pixels intersecting the polygon boundary are included in the zonal metrics.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Format</strong></td>
+        <td><span class="badge-param">Dropdown ['GeoPackage', 'Shapefile', 'CSV']</span></td>
+        <td>Container format for summary results.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Compute Zonal Statistics</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Executes zonal extraction and attaches statistics to attribute table.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-diurnal_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">28. Diurnal Contrast</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Analyzes paired day and night thermal imagery to compute Diurnal Temperature Range ($DTR = T_{day} - T_{night}$) and Apparent Thermal Inertia (ATI) proxies for moisture and geological mapping.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Paired daytime and nighttime thermal acquisitions over the same geographic location.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Diurnal contrast GeoTIFF and thermal inertia proxy raster.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Wet soils and high-density rocks exhibit low diurnal range (high thermal inertia), while dry sand and lightweight roofs show extreme diurnal swings.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/diurnal_widget.png" alt="Diurnal Contrast Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Diurnal Contrast (diurnal_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Acquisition Pairing Table</strong></td>
+        <td><span class="badge-param">Layer Table & Selection Buttons</span></td>
+        <td>Pairs corresponding day and night scenes.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Compute Diurnal Contrast</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Calculates difference raster ($T_{day} - T_{night}$) and normalized thermal inertia index.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-surface_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">29. Thermal Surface 3D</div>
+    <div class="tool-badge">Advanced Analysis</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Renders an interactive 3D digital surface where elevation represents temperature height or actual terrain relief draped with thermal imagery. Includes lighting controls, vertical exaggeration, and 3D mesh export.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Single-band thermal raster (optionally paired with optical imagery or DEM).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Interactive 3D viewport window, 3D OBJ mesh file, or surface DEM.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Viewing industrial plants in 3D makes smokestack and exhaust heat plumes immediately recognizable as towering thermal mountains.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/surface_widget.png" alt="Thermal Surface 3D Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Thermal Surface 3D (surface_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Thermal raster driving elevation relief.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Smoothing Filter</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 1.50 px)</span></td>
+        <td>Gaussian smoothing kernel applied to prevent single-pixel noise spikes in the 3D surface.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Percentile Clip</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 1.00%)</span></td>
+        <td>Clips extreme tails to normalize vertical surface bounds.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Vertical Exaggeration</strong></td>
+        <td><span class="badge-param">Checkbox ['Auto'] & SpinBox (Default: 10.0 m/deg)</span></td>
+        <td>Scaling factor translating temperature degrees into vertical 3D elevation displacement.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Ramp & Stretch</strong></td>
+        <td><span class="badge-param">Dropdowns</span></td>
+        <td>Palette (Ironbow, Thermal, Turbo, Magma) and scaling curve (Linear, Log, Equalize, Sqrt).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Texture Draping Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox & Opacity SpinBox</span></td>
+        <td>Optional high-resolution optical image draped over the 3D thermal surface with opacity control.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Mesh Resolution</strong></td>
+        <td><span class="badge-param">Dropdown ['Fast (300 cells)', 'Balanced (420 cells)', 'Detailed (600 cells)', 'Maximum (850 cells)']</span></td>
+        <td>Controls wireframe density in the interactive 3D viewport.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Open 3D View</strong></td>
+        <td><span class="badge-param">Action Button</span></td>
+        <td>Opens hardware-accelerated OpenGL 3D viewport with pan, tilt, rotation, and light position controls.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Export Surface Products</strong></td>
+        <td><span class="badge-param">Action Button</span></td>
+        <td>Exports 3D Wavefront OBJ mesh or pseudo-DEM GeoTIFF.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-reporting">Reporting</h1>
+<p>Single-click publication-ready map report generation with legends, scale bars, north arrows, and spatial metadata exported to vector PDF.</p>
+
+<div class="tool-container no-break" id="tool-reporting_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">30. Export Map Report</div>
+    <div class="tool-badge">Reporting</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>One-click map report generator that packages the active QGIS canvas, project title, thermal color ramp legend, scale bar, north arrow, coordinate grid, and timestamp into a professional PDF report.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Current active QGIS map canvas display.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>High-resolution vector PDF document.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Arrange your canvas zoom, layer stack, and annotations cleanly in QGIS before clicking export.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/reporting_widget.png" alt="Export Map Report Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Export Map Report (reporting_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Report Title</strong></td>
+        <td><span class="badge-param">Line Edit (Default: 'TIPS Map Report')</span></td>
+        <td>Customizable header title displayed at the top of the report document.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Export current canvas to PDF</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Generates publication-quality print-ready PDF saved into the project output folder.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-vector-masks">Vector & Masks</h1>
+<p>Polygon vectorization of classified rasters with topological cleaning and a comprehensive multi-format vector management hub for designating master study Areas of Interest (AOI).</p>
+
+<div class="tool-container no-break" id="tool-vectorize_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">31. Vectorize Raster</div>
+    <div class="tool-badge">Vector & Masks</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Converts classified thermal rasters or binary threshold masks into topologically clean polygon vector shapefiles or GeoPackages. Includes polygon simplification, minimum cluster filtering, and attribute calculation.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Classified or thresholded raster layer.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Vector polygon layer (GeoPackage, Shapefile, etc.) with geometric and thermal summary attributes.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Attach the original continuous thermal raster in 'Summary Raster Layer' to automatically calculate the maximum hotspot temperature inside every vectorized polygon.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/vectorize_widget.png" alt="Vectorize Raster Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Vectorize Raster (vectorize_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Input Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Source raster to polygonize.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Vectorization Mode</strong></td>
+        <td><span class="badge-param">Dropdown ['Distinct values', 'Above a threshold', 'Value ranges']</span></td>
+        <td>'Distinct values' vectorizes every integer class; 'Above a threshold' extracts all pixels exceeding a cutoff; 'Value ranges' extracts specific intervals.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Threshold Value</strong></td>
+        <td><span class="badge-param">Double SpinBox</span></td>
+        <td>Cutoff value when threshold mode is active.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Minimum Region Size</strong></td>
+        <td><span class="badge-param">SpinBox (Default: 4 px)</span></td>
+        <td>Discards small noisy polygon speckles smaller than N pixels.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Geometry Simplification</strong></td>
+        <td><span class="badge-param">Double SpinBox (Default: 0.00)</span></td>
+        <td>Douglas-Peucker tolerance in map units. Set 0.0 to retain exact pixel stair-steps; increase slightly for smooth, simplified cartographic outlines.</td>
+      </tr>
+
+      <tr>
+        <td><strong>One feature per connected region</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>When checked, each separate contiguous patch becomes its own individual polygon feature with unique area and statistics.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Summary Raster Layer</strong></td>
+        <td><span class="badge-param">Map Layer ComboBox</span></td>
+        <td>Optional continuous thermal raster whose pixel values (mean, max, min) are computed and attached to each polygon's attribute table.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Output Format</strong></td>
+        <td><span class="badge-param">Dropdown ['GeoPackage', 'Shapefile', 'GeoJSON', 'KML', 'CSV']</span></td>
+        <td>Target vector file format.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Vectorize Button</strong></td>
+        <td><span class="badge-param">Primary Action Button</span></td>
+        <td>Runs polygonization and adds vector layer to project.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-vector_manager_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">32. Vector Import & Export</div>
+    <div class="tool-badge">Vector & Masks</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Centralized vector data management hub for importing, exporting, converting, and designating Areas of Interest (AOI). Supports all standard GIS vector formats.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Vector spatial data files (.gpkg, .shp, .kml, .kmz, .geojson, .dxf).</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Loaded QGIS layers, designated project AOI, or converted vector files.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Nominate your study boundary here as the Area of Interest (AOI). Other tools like 'Extract by Mask' have a dedicated AOI button to recall it with one click.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/vector_manager_widget.png" alt="Vector Import & Export Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Vector Import & Export (vector_manager_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Import Vector Path</strong></td>
+        <td><span class="badge-param">Line Edit & Browse Button</span></td>
+        <td>Selects vector file from disk.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Sub-Layer Selector</strong></td>
+        <td><span class="badge-param">List Widget</span></td>
+        <td>Displays and selects specific layers within multi-layer formats such as GeoPackage or KML.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Target CRS</strong></td>
+        <td><span class="badge-param">Projection Selection Widget</span></td>
+        <td>Optional coordinate system to reproject vector into upon import without modifying original source file.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Add to Map</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Loads vector dataset into QGIS canvas.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Use as Area of Interest (AOI)</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Designates the selected vector as the master AOI for clipping, masking, and automated anomaly extraction across all TIPS tools.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Export Section: CRS / Format / File</strong></td>
+        <td><span class="badge-param">Controls</span></td>
+        <td>Reprojects and exports active vector layers to GeoPackage, Shapefile, GeoJSON, KML, or CSV.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="group-drawing-sampling">Drawing & Sampling</h1>
+<p>Interactive on-canvas drafting with newly added Red Text Box annotation and thick Arrow tools, plus real-time pixel probe sampling.</p>
+
+<div class="tool-container no-break" id="tool-draw_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">33. Draw Features</div>
+    <div class="tool-badge">Drawing & Sampling</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Interactive on-canvas drafting, annotation, and feature digitizing suite. Supports points, lines, polygons, rectangles, arrows, and rich red text box annotations. Features carry independent color and styling attributes and export directly to standard GIS vector layers.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Interactive mouse clicks on the QGIS map canvas.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Interactive canvas drawing layer and exported vector layers (GeoPackage, Shapefile).</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Use the new Arrow and Red Text Box tools together to clearly highlight and label critical industrial hotspots before exporting the final map report.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/draw_widget.png" alt="Draw Features Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Draw Features (draw_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>CRS Anchor</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Anchors drawn feature coordinates to the selected raster's CRS (defaults to project CRS when empty).</td>
+      </tr>
+
+      <tr>
+        <td><strong>Geometry Tools: Point / Line / Polygon / Rectangle</strong></td>
+        <td><span class="badge-param">Tool Buttons</span></td>
+        <td>Standard spatial digitization tools.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Arrow Tool (NEW FEATURE!)</strong></td>
+        <td><span class="badge-param">Tool Button</span></td>
+        <td>Draws thicker directional indicator arrows with auto-orienting arrowheads to point out critical leaks, hotspots, or valves on the thermal map.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Text Tool (NEW FEATURE!)</strong></td>
+        <td><span class="badge-param">Tool Button</span></td>
+        <td>Places red text box annotations directly onto the thermal scene with customizable font size, bold styling, and optional dark contrasting background box.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Color Pickers</strong></td>
+        <td><span class="badge-param">QgsColorButtons</span></td>
+        <td>Independent color buttons for Point, Line, Polygon, Arrow, and Text features.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Stroke / Outline Width</strong></td>
+        <td><span class="badge-param">Double SpinBox (Range: 0.5 to 20.0 mm, Default: 2.0 mm)</span></td>
+        <td>Controls marker size, line width, and polygon boundary thickness.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Font Size</strong></td>
+        <td><span class="badge-param">Double SpinBox (Range: 4 to 96 pt, Default: 12 pt)</span></td>
+        <td>Sets typography size for text annotations.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Bold</strong></td>
+        <td><span class="badge-param">Checkbox</span></td>
+        <td>Applies bold typographic weight to annotations.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Box (High Contrast)</strong></td>
+        <td><span class="badge-param">Checkbox (Default: Checked)</span></td>
+        <td>Draws a high-contrast dark box behind red text annotations for maximum legibility against bright thermal backgrounds.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Action Buttons: Stop / Undo / Clear all / Export</strong></td>
+        <td><span class="badge-param">Buttons</span></td>
+        <td>Finishes current drafting tool, removes last drawn vertex/feature, clears canvas drawings, or exports all drawn geometries to GeoPackage/Shapefile.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="tool-container no-break" id="tool-pixel_picker_widget">
+  <div class="tool-header-bar">
+    <div class="tool-header-title">34. Pick Pixel Values</div>
+    <div class="tool-badge">Drawing & Sampling</div>
+  </div>
+  <div class="tool-body">
+    <div class="tool-layout-grid">
+      <div>
+        <h3>Purpose & Operational Context</h3>
+        <p>Interactive point probe tool for inspecting exact pixel values and spatial coordinates on mouse click. Accumulates sampled points in an interactive table with export capabilities.</p>
+        
+        <h3>Required Inputs</h3>
+        <p><strong>Active raster layer and mouse clicks on canvas.</strong></p>
+        
+        <h3>Outputs & Products</h3>
+        <p>Sampled values table, exported CSV file, or new QGIS point layer.</p>
+        
+        <div class="callout callout-tip" style="margin-top: 10px;">
+          <strong>Operational Tip:</strong> Click 'As layer' to create a permanent validation point layer that displays exact sensor readings next to detected anomalies.
+        </div>
+      </div>
+      <div class="tool-screenshot-frame">
+        <img src="img/pixel_picker_widget.png" alt="Pick Pixel Values Screenshot" class="tool-screenshot-img">
+        <div class="tool-screenshot-caption">Screenshot: Pick Pixel Values (pixel_picker_widget)</div>
+      </div>
+    </div>
+    
+    <h3>Parameters & Options Breakdown</h3>
+    <table>
+      <tr>
+        <th style="width: 28%;">Parameter / Control</th>
+        <th style="width: 24%;">Type / Values</th>
+        <th style="width: 48%;">Functional Meaning & Guidance</th>
+      </tr>
+
+      <tr>
+        <td><strong>Target Raster</strong></td>
+        <td><span class="badge-param">RasterCombo</span></td>
+        <td>Raster whose values are probed.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Pick on Map</strong></td>
+        <td><span class="badge-param">Toggle Button</span></td>
+        <td>Activates crosshair cursor. Clicking any pixel on the map adds its coordinate and temperature value to the table.</td>
+      </tr>
+
+      <tr>
+        <td><strong>Table Management</strong></td>
+        <td><span class="badge-param">Buttons ['Delete', 'Clear']</span></td>
+        <td>Deletes highlighted rows or clears the sampling table.</td>
+      </tr>
+
+      <tr>
+        <td><strong>CSV Export</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Exports sampled points with X, Y coordinates and cell values to a CSV spreadsheet.</td>
+      </tr>
+
+      <tr>
+        <td><strong>As Layer</strong></td>
+        <td><span class="badge-param">Button</span></td>
+        <td>Converts sampled points into a persistent QGIS vector point layer with labeled values.</td>
+      </tr>
+
+    </table>
+  </div>
+</div>
+
+<div class="page-break"></div>
+<h1 id="new-features-spotlight">13. Feature Spotlight: Red Text Box & Arrow Drawing Tools</h1>
+<p>
+TIPS v2.4.0 introduces substantial enhancements to the <strong>Draw Features</strong> (<code>draw_widget</code>) drafting suite, providing analysts with rapid on-canvas visual reporting and annotation capabilities without having to switch into QGIS vector editing mode.
+</p>
+
+<div class="callout callout-highlight">
+  <strong>Newly Added Capabilities:</strong>
+  <ul>
+    <li><strong>Red Text Annotation Box:</strong> Places rich multi-line textual labels directly onto thermal images. Supports custom font sizing (4 to 96 pt), bold typography, and an automatic dark high-contrast background bounding box to ensure text remains 100% legible against bright yellow/white thermal hotspots.</li>
+    <li><strong>Thicker Directional Arrow Marker:</strong> Enables drafting prominent directional arrows with customizable stroke widths and automatic arrowhead geometry to pinpoint overheating valves, electrical transformers, steam leaks, or fire perimeters.</li>
+  </ul>
+</div>
+
+<div class="tool-layout-grid" style="margin: 20px 0;">
+  <div>
+    <h2>How to Use the Red Text Box Tool</h2>
+    <ol>
+      <li>In the TIPS dock, open <strong>Drawing & Sampling → Draw Features</strong>.</li>
+      <li>Click the <strong>Text</strong> tool button.</li>
+      <li>Click anywhere on the map canvas where you wish to place the label.</li>
+      <li>A dialog appears prompting for your annotation text (e.g. <code>Overheating Transformer: 84.6°C</code>).</li>
+      <li>Adjust the font size using the <strong>Font Size</strong> spinbox (e.g. <code>14 pt</code>) and check <strong>Bold</strong>.</li>
+      <li>Keep the <strong>Box</strong> checkbox enabled. This draws a dark contrasting background box behind your red text, guaranteeing crystal-clear legibility regardless of whether the underlying pixel is deep blue or white-hot.</li>
+    </ol>
+
+    <h2>How to Use the Thicker Arrow Tool</h2>
+    <ol>
+      <li>Click the <strong>Arrow</strong> tool button.</li>
+      <li>Adjust the <strong>Stroke Width</strong> spinbox (e.g. <code>3.0 mm</code> to <code>5.0 mm</code>) to produce a thick, prominent directional marker.</li>
+      <li>Click the arrow starting point on the canvas, then click the target hotspot location.</li>
+      <li>The tool draws a straight shaft and automatically constructs a scaled triangular arrowhead pointed directly at the target.</li>
+    </ol>
+  </div>
+  <div class="tool-screenshot-frame">
+    <img src="img/draw_widget.png" alt="Draw Features with Red Text and Arrow Tools" class="tool-screenshot-img">
+    <div class="tool-screenshot-caption">Figure 13.1: Draw Features panel showing Arrow, Text, and Box controls.</div>
+  </div>
+</div>
+
+<h2>Exporting & Sharing Annotations</h2>
+<p>
+All drawn features (points, lines, polygons, rectangles, arrows, and text labels) are stored in a dedicated high-performance memory layer. When your annotations are complete:
+</p>
+<ul>
+  <li>Click <strong>Export</strong> in the Draw Features panel.</li>
+  <li>Select your preferred container format: <strong>GeoPackage (.gpkg)</strong> or <strong>ESRI Shapefile (.shp)</strong>.</li>
+  <li>All coordinates, colors, labels, and geometry types are preserved, allowing your field inspection teams or clients to open them in any standard GIS software or Google Earth.</li>
+</ul>
+
+<div class="page-break"></div>
+<h1 id="troubleshooting">14. Operational FAQs & Troubleshooting</h1>
+
+<h2>Common Issues & Diagnostic Solutions</h2>
+
+<table>
+  <tr>
+    <th style="width: 25%;">Symptom / Message</th>
+    <th style="width: 35%;">Underlying Root Cause</th>
+    <th style="width: 40%;">Recommended Corrective Action</th>
+  </tr>
+  <tr>
+    <td><code>CUDA: CPU Fallback</code> shown in header</td>
+    <td>No NVIDIA GPU detected, outdated GPU driver, or PyTorch not installed with CUDA support in <code>TIPS_env</code>.</td>
+    <td>Ensure your NVIDIA driver is updated (version ≥ 452.39). If running on a laptop with hybrid graphics, ensure Windows Graphics Settings sets QGIS to use "High Performance GPU". TIPS will automatically run all algorithms using CPU multi-threading without error.</td>
+  </tr>
+  <tr>
+    <td><code>CRS Mismatch Warning</code> during calculation</td>
+    <td>Two input rasters have different map projections (e.g., UTM Zone 33N vs WGS 84).</td>
+    <td>Open <strong>Quick Tools → Convert to Decimal Degrees</strong> to reproject all layers into EPSG:4326 before computing map algebra or difference operations.</td>
+  </tr>
+  <tr>
+    <td>Temperature values appear as <code>300 to 320</code> instead of Celsius</td>
+    <td>The imagery is calibrated in Kelvin ($K$) rather than Celsius ($°C$).</td>
+    <td>Use <strong>Quick Tools → Temperature Conversion</strong> and select "Kelvin to Celsius". Earth surface temperatures typically lie between -20°C and +50°C (253 K to 323 K).</td>
+  </tr>
+  <tr>
+    <td>Raster calculation runs slow on huge images</td>
+    <td>Dataset exceeds available RAM, causing virtual memory paging.</td>
+    <td>Use <strong>Raster Processing → Extract by Mask</strong> to clip the image down to your immediate Area of Interest (AOI) before running multi-band regressions or 3D surface modeling.</td>
+  </tr>
+  <tr>
+    <td>Permission Denied writing to output directory</td>
+    <td>The default output folder points to a read-only system folder or protected drive.</td>
+    <td>Click the folder browse button in the dock header and choose a writeable user folder, such as <code>C:\Users\&lt;User&gt;\Documents\TIPS_Outputs</code>.</td>
+  </tr>
+</table>
+
+<h2>Frequently Asked Questions (FAQ)</h2>
+
+<div class="callout callout-info">
+  <strong>Q: Does Super-Resolution alter or corrupt absolute radiometric temperature values?</strong><br>
+  <strong>A:</strong> No. TIPS utilizes a physically constrained super-resolution model that enforces strict regional heat flux conservation. While spatial gradients and edges are sharpened, the integrated thermal energy across each neighborhood is strictly preserved.
+</div>
+
+<div class="callout callout-info">
+  <strong>Q: Can I use TIPS with drone thermal imagery?</strong><br>
+  <strong>A:</strong> Absolutely. TIPS supports any single-band or multi-band GeoTIFF produced by DJI Zenmuse H20T, FLIR Vue Pro, MicaSense, or Workswell thermal cameras.
+</div>
+
+<div class="callout callout-info">
+  <strong>Q: How do I export an entire study for presentation to clients?</strong><br>
+  <strong>A:</strong> Set up your map view in QGIS with your favorite thermal color ramp (e.g., Ironbow or Inferno), add your red text annotations and arrows, and click <strong>Reporting → Export Map Report</strong>. TIPS instantly generates a publication-ready vector PDF with scale bars, north arrow, and title.
+</div>
+
+<div style="margin-top: 50px; text-align: center; color: #94a3b8; font-size: 8.5pt; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+  © 2026 TIPS Development Team • Thermal Remote Sensing & Geoinformatics Division • End of User Manual
+</div>
+</body>
+</html>

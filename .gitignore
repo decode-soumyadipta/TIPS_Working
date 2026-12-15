@@ -1,0 +1,8 @@
+*.aux.xml
+*.log
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+__pycache__/
+dist/
+vendor/

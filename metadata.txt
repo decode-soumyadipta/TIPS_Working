@@ -1,0 +1,17 @@
+[general]
+name=TIPS
+qgisMinimumVersion=3.16
+qgisMaximumVersion=3.99
+description=Thermal Image Processing Suite: Coregistration, Super-Resolution, Radiometric Calibration, and Thermal Anomaly/Activity Analysis
+about=TIPS is a QGIS plugin for thermal remote sensing: RIFT + SimpleITK thermal-to-optical coregistration, deep learning-based Thermal Super-Resolution (AnyTSR++), radiometric conversion between processing levels (digital numbers, radiance, brightness temperature and land surface temperature) with offline CAMEL mid-wave emissivity and day/night solar correction, EO-thermal fusion, and statistical thermal anomaly/activity-mask extraction. Runs fully offline; GPU acceleration is used automatically when available, with correct CPU fallback.
+version=1.1.0
+author=TIPS Development Team
+email=support@tips-remote-sensing.org
+repository=https://github.com/TIPS-Thermal/TIPS
+tracker=https://github.com/TIPS-Thermal/TIPS/issues
+homepage=https://github.com/TIPS-Thermal/TIPS
+category=Raster
+tags=thermal,coregistration,super-resolution,remote-sensing,kelvin,celsius,satellite,radiometric
+icon=assets/tips_logo.png
+experimental=False
+deprecated=False

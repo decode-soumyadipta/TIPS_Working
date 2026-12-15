@@ -1,0 +1,20 @@
+# TIPS_env dependencies (conda/pip environment invoked by core/device_utils.py's
+# get_conda_python_path(), used for GPU-capable subprocess calls to
+# AnyTSRpp-superresolution/infer_satvu.py).
+#
+# All model weights/checkpoints are loaded from local files only -- no network
+# access is required or performed at runtime.
+#
+# QGIS's own bundled Python only needs: numpy, rasterio, GDAL, opencv-python,
+# SimpleITK, scipy, Pillow, shapely (see core/*.py imports).
+#
+# TIPS_env additionally needs:
+torch
+torchvision
+numpy
+rasterio
+GDAL
+opencv-python
+SimpleITK
+scipy
+Pillow

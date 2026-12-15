@@ -1,0 +1,3 @@
+"""
+TIPS GUI Components Package
+"""
