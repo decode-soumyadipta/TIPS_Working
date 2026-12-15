@@ -142,8 +142,8 @@ class ZonalStatsWidget(ToolPage):
         self.contentLayout().addWidget(self.table)
 
         self._refresh_rasters()
-        QgsProject.instance().layersAdded.connect(lambda _l: self._refresh_rasters())
-        QgsProject.instance().layersRemoved.connect(lambda _l: self._refresh_rasters())
+        QgsProject.instance().layersAdded.connect(self._refresh_rasters)
+        QgsProject.instance().layersRemoved.connect(self._refresh_rasters)
 
     # ── Zones ───────────────────────────────────────────────────────────────
 
@@ -203,7 +203,7 @@ class ZonalStatsWidget(ToolPage):
 
     # ── Rasters ─────────────────────────────────────────────────────────────
 
-    def _refresh_rasters(self):
+    def _refresh_rasters(self, *_):
         checked = {self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
                    if self.list_rasters.item(i).checkState() == Qt.Checked}
         self.list_rasters.clear()
@@ -326,10 +326,10 @@ class DiurnalContrastWidget(ToolPage):
         self.add_run_button("Compute diurnal contrast", self._run, "sync")
 
         self._refresh()
-        QgsProject.instance().layersAdded.connect(lambda _l: self._refresh())
-        QgsProject.instance().layersRemoved.connect(lambda _l: self._refresh())
+        QgsProject.instance().layersAdded.connect(self._refresh)
+        QgsProject.instance().layersRemoved.connect(self._refresh)
 
-    def _refresh(self):
+    def _refresh(self, *_):
         checked = {self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
                    if self.list_rasters.item(i).checkState() == Qt.Checked}
         self.list_rasters.clear()

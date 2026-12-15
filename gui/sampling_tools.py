@@ -12,7 +12,7 @@ Draw Features
 Pick Pixel Values
     Click to sample a raster. Each pick stores map and WGS 84 coordinates, the
     exact cell value and an editable remark. Picks are saved automatically per
-    raster file and restored whenever that raster is loaded again.
+    session. Earlier files are left intact.
 
 Extract Values to Points
     Samples one or more rasters (typically a time series of the same site) at
@@ -143,6 +143,99 @@ def export_layer(parent, layer, default_name):
 # Draw Features
 # ─────────────────────────────────────────────────────────────────────────────
 
+from qgis.PyQt.QtCore import QObject, QEvent
+from qgis.PyQt.QtWidgets import QLabel as DragPreview
+
+
+class LabelDrag(QObject):
+    """Hit-test actual QGIS label bounds. Move the preview, commit once on release."""
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.canvas = page.iface.mapCanvas()
+        self.drag = self.cursor = None
+        if hasattr(self.canvas,"viewport"):
+            self.canvas.viewport().installEventFilter(self)
+
+    def reset(self, view):
+        if self.drag:
+            self.drag[-1].deleteLater()
+            self.drag = None
+        if self.cursor is not None:
+            view.setCursor(self.cursor)
+            self.cursor = None
+
+    def eventFilter(self, view, e):
+        if e.type() not in (QEvent.MouseMove,QEvent.MouseButtonPress,QEvent.MouseButtonRelease,
+                            QEvent.Leave,QEvent.KeyPress):
+            return False
+        try:
+            return self.handle(view,e)
+        except Exception as exc:
+            self.reset(view)
+            if isinstance(exc, OSError):
+                self.page.warn(str(exc))
+            return False
+
+    def handle(self,view,e):
+        layer = self.page._layers.get("text")
+        if layer is None or (e.type()==QEvent.Leave and not self.drag):
+            self.reset(view)
+            return False
+        if e.type()==QEvent.KeyPress:
+            if self.drag and e.key()==Qt.Key_Escape:
+                self.reset(view)
+                return True
+            return False
+        if e.type()==QEvent.Leave:
+            return False
+        transform = self.canvas.getCoordinateTransform()
+        if self.drag:
+            fid,start,anchor,preview = self.drag
+            delta = e.pos()-start
+            preview.move(anchor+delta)
+            if e.type()==QEvent.MouseButtonRelease:
+                self.reset(view)
+                if delta.manhattanLength() < 2:
+                    return True
+                pt = transform.toMapCoordinates(anchor.x()+delta.x()+preview.width()//2,
+                                                anchor.y()+delta.y()+preview.height()//2)
+                geom = to_crs(QgsGeometry.fromPointXY(pt),self.canvas.mapSettings().destinationCrs(),layer.crs())
+                if not layer.dataProvider().changeGeometryValues({fid:geom}):
+                    self.page.warn("Could not move this label.")
+                layer.updateExtents()
+                layer.triggerRepaint()
+                self.page._refresh_canvas()
+            return True
+        if e.type()==QEvent.MouseButtonRelease or e.buttons() and e.type()==QEvent.MouseMove:
+            return False
+        if e.type()==QEvent.MouseButtonPress and e.button()!=Qt.LeftButton:
+            return False
+        results = self.canvas.labelingResults()
+        p = transform.toMapCoordinates(e.pos().x(),e.pos().y())
+        hit = next((label for label in results.labelsAtPosition(p) if label.layerID==layer.id()),None) if results else None
+        if hit is None:
+            self.reset(view)
+            return False
+        if self.cursor is None:
+            self.cursor = view.cursor()
+        view.setCursor(Qt.OpenHandCursor)
+        if e.type()==QEvent.MouseButtonPress:
+            f = layer.getFeature(hit.featureId)
+            pt = to_crs(f.geometry(),layer.crs(),self.canvas.mapSettings().destinationCrs()).asPoint()
+            screen = transform.transform(pt.x(),pt.y())
+            preview = DragPreview(str(f["text"]),view)
+            preview.setAttribute(Qt.WA_TransparentForMouseEvents)
+            preview.setStyleSheet("background:#202936;color:white;padding:3px;font-size:%dpt" % self.page.spin_text.value())
+            preview.adjustSize()
+            preview.move(round(screen.x())-preview.width()//2,round(screen.y())-preview.height()//2)
+            preview.show()
+            self.drag = (f.id(),e.pos(),preview.pos(),preview)
+            view.setCursor(Qt.ClosedHandCursor)
+            return True
+        return False
+
+
 class DrawFeaturesWidget(ToolPage):
     """Draws points, lines, polygons, rectangles, arrows and text labels.
 
@@ -167,6 +260,8 @@ class DrawFeaturesWidget(ToolPage):
         super().__init__(iface, parent)
         self.session = CanvasToolSession(iface)
         self._layers = {}
+        self._text_file = datetime.datetime.now().strftime("labels_%Y%m%d_%H%M%S_%f.geojson")
+        self._drag_filter = LabelDrag(self)
         self._history = []
         self._kind_rgba = {}
 
@@ -428,7 +523,25 @@ class DrawFeaturesWidget(ToolPage):
         for kind in list(self._layers):
             self._restyle_kind(kind)
 
+    def _save_text(self):
+        layer = self._layers.get("text")
+        if layer is None:
+            return
+        try:
+            path = _state_file(self._text_file)
+            features = []
+            for f in layer.getFeatures():
+                geom = to_crs(f.geometry(),layer.crs(),QgsCoordinateReferenceSystem("EPSG:4326"))
+                props = {k:str(f[k]) for k in ("name","text","color","remark")}
+                features.append(dict(type="Feature",geometry=json.loads(geom.asJson(15)),properties=props))
+            with io.open(path+".tmp","w",encoding="utf-8") as fh:
+                json.dump(dict(type="FeatureCollection",features=features),fh)
+            os.replace(path+".tmp",path)
+        except (OSError,RuntimeError,ValueError) as exc:
+            self.warn("Label autosave failed. "+str(exc))
+
     def _refresh_canvas(self):
+        self._save_text()
         if self.iface is not None:
             try:
                 self.iface.mapCanvas().refresh()
@@ -668,7 +781,6 @@ def _qcolor(value):
 
 class PixelPickerWidget(ToolPage):
     TITLE = "Pick Pixel Values"
-    STORE = "pixel_picks.json"
     HEADERS = ["#", "X", "Y", "Lat", "Lon", "Value", "Remarks"]
 
     def __init__(self, iface, parent=None):
@@ -695,22 +807,18 @@ class PixelPickerWidget(ToolPage):
         self.btn_csv = self.secondary_button("CSV", self._export_csv, "export")
         self.btn_layer = self.secondary_button("As layer", self._to_layer, "layers")
         self.add_widget(_buttons(self, self.btn_del, self.btn_clear, self.btn_csv, self.btn_layer))
-        self.lbl_status = QLabel("Picks are saved automatically and restored when the raster is loaded.", self)
+        self.lbl_status = QLabel("New session. Picks are saved automatically in the output folder under .tips.", self)
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet(theme.hint_style())
         self.contentLayout().addWidget(self.lbl_status)
 
-        QgsProject.instance().layersAdded.connect(self._on_layers_added)
         self._on_layer_changed(self.combo.currentLayer())
 
     # ── Persistence ─────────────────────────────────────────────────────────
 
-    def _load_store(self):
-        try:
-            with io.open(_state_file(self.STORE), "r", encoding="utf-8") as fh:
-                return json.load(fh)
-        except (OSError, ValueError):
-            return {}
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._on_layer_changed(self.combo.currentLayer())
 
     def _current_source(self):
         # Read from the combo every time: QgsMapLayerComboBox does not emit
@@ -725,33 +833,17 @@ class PixelPickerWidget(ToolPage):
             self._source = src
         if not self._source:
             return
-        store = self._load_store()
-        if self._records:
-            store[self._source] = self._records
-        else:
-            store.pop(self._source, None)
-        tmp = _state_file(self.STORE + ".tmp")
-        with io.open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(store, fh, indent=1)
-        os.replace(tmp, _state_file(self.STORE))
-
-    def _on_layers_added(self, layers):
-        # Restore picks for a newly loaded raster that has saved picks.
-        store = self._load_store()
-        for lyr in layers:
-            if isinstance(lyr, QgsRasterLayer) and _norm(layer_path(lyr)) in store:
-                if not self._records:
-                    self.combo.setLayer(lyr)
-                    # Load explicitly; setLayer() does not signal when the
-                    # combo had already auto-selected this layer.
-                    self._on_layer_changed(lyr)
-                self.set_status("Restored {} saved picks for {}.".format(len(store[_norm(layer_path(lyr))]), lyr.name()))
-                break
+        path = _state_file(self._session_file)
+        with io.open(path + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump({self._source:self._records}, fh, indent=1)
+        os.replace(path + ".tmp", path)
 
     def _on_layer_changed(self, layer):
         self._source = _norm(layer_path(layer)) if layer is not None else ""
-        self._records = list(self._load_store().get(self._source, []))
+        self._session_file = datetime.datetime.now().strftime("picks_%Y%m%d_%H%M%S_%f.json")
+        self._records = []
         self._render()
+        self.set_status("New session. Previous picks remain in the output folder under .tips.")
 
     # ── Picking ─────────────────────────────────────────────────────────────
 
@@ -943,10 +1035,10 @@ class ExtractValuesWidget(ToolPage):
         self.contentLayout().addWidget(self.table)
 
         self._refresh_rasters()
-        QgsProject.instance().layersAdded.connect(lambda _l: self._refresh_rasters())
-        QgsProject.instance().layersRemoved.connect(lambda _l: self._refresh_rasters())
+        QgsProject.instance().layersAdded.connect(self._refresh_rasters)
+        QgsProject.instance().layersRemoved.connect(self._refresh_rasters)
 
-    def _refresh_rasters(self):
+    def _refresh_rasters(self, *_):
         checked = {self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
                    if self.list_rasters.item(i).checkState() == Qt.Checked}
         self.list_rasters.clear()

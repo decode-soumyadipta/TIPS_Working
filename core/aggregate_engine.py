@@ -139,7 +139,7 @@ def aggregate(
             y0 = s0 * f
             y1 = min(ri.height, s1 * f)
             x1 = min(ri.width, nbx * f)
-            a = rio.to_float(band.ReadAsArray(0, y0, x1, y1 - y0), ri.nodata)
+            a = rio.read_block(src, 0, y0, x1, y1 - y0)
 
             ph, pw = (s1 - s0) * f, nbx * f
             if a.shape != (ph, pw):

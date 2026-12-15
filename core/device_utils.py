@@ -9,7 +9,6 @@ import platform
 import io
 import os
 import subprocess
-import ctypes
 import logging
 
 logger = logging.getLogger(__name__)
@@ -369,31 +368,6 @@ def get_available_devices():
     return devices
 
 
-def _fast_detect_cuda_via_ctypes():
-    """
-    Instantly queries NVIDIA Driver and GPU via nvcuda.dll in ~0.001s without launching any external process.
-    """
-    if os.name != 'nt':
-        return False, ""
-    try:
-        cuda = ctypes.windll.LoadLibrary('nvcuda.dll')
-        if cuda.cuInit(0) != 0:
-            return False, ""
-        count = ctypes.c_int()
-        if cuda.cuDeviceGetCount(ctypes.byref(count)) != 0 or count.value <= 0:
-            return False, ""
-        dev = ctypes.c_int()
-        if cuda.cuDeviceGet(ctypes.byref(dev), 0) != 0:
-            return True, "NVIDIA GPU"
-        name = ctypes.create_string_buffer(256)
-        if cuda.cuDeviceGetName(name, 256, dev) == 0:
-            return True, name.value.decode('utf-8', errors='ignore').strip()
-        return True, "NVIDIA GPU"
-    except Exception as e:
-        logger.debug("ctypes CUDA driver probe failed (nvcuda.dll unavailable or no NVIDIA driver): %s", e)
-        return False, ""
-
-
 def compute_capability(force: bool = False):
     """Whether the accelerated deep-learning stack is actually usable.
 
@@ -472,56 +446,12 @@ def get_hardware_status():
     if _HARDWARE_INFO_CACHE is not None:
         return _HARDWARE_INFO_CACHE
 
-    has_gpu = False
-    gpu_name = ""
-    torch_ver = "2.5.1"
+    # Probe once, in the worker. Never initialize CUDA inside QGIS.
+    cap = compute_capability()
+    has_gpu = cap["cuda"]
+    gpu_name = cap.get("device", "")
 
-    # Step 1: Ultra-fast 0ms driver check via ctypes (zero console windows)
-    driver_has_gpu, driver_gpu_name = _fast_detect_cuda_via_ctypes()
-    if driver_has_gpu:
-        has_gpu = True
-        gpu_name = driver_gpu_name
-
-    # Step 2: Probe Conda Python for PyTorch version and CUDA verification
-    py_exe = get_conda_python_path()
-    if _is_valid_python_exe(py_exe):
-        try:
-            cmd = [
-                py_exe,
-                "-c",
-                "import torch; print('TORCH_OK|' + torch.__version__ + '|' + str(torch.cuda.is_available()) + '|' + (torch.cuda.get_device_name(0) if torch.cuda.is_available() else ''))"
-            ]
-            sub_kwargs = get_subprocess_kwargs()
-            p = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                **sub_kwargs
-            )
-            out, _ = p.communicate(timeout=15)
-            close_process(p)
-            if "TORCH_OK" in out:
-                parts = out.strip().split("|")
-                torch_ver = parts[1]
-                cuda_avail = (parts[2].strip().lower() == "true")
-                if cuda_avail:
-                    has_gpu = True
-                    if len(parts) > 3 and parts[3].strip():
-                        gpu_name = parts[3].strip()
-            else:
-                logger.debug("Conda python PyTorch probe did not return TORCH_OK; stdout=%r", out)
-        except subprocess.TimeoutExpired:
-            logger.debug("Conda python PyTorch probe timed out after 15s (%s)", py_exe)
-            close_process(p)
-        except (IndexError, ValueError) as e:
-            logger.debug("Conda python PyTorch probe returned unexpected output: %s", e)
-        except Exception as e:
-            logger.debug("Conda python PyTorch probe failed (%s): %s", py_exe, e)
-    else:
-        logger.debug("No conda python executable found for PyTorch/CUDA probing.")
-
-    # Step 3: Fallback to nvidia-smi with CREATE_NO_WINDOW if still not detected
+    # Fallback to nvidia-smi with CREATE_NO_WINDOW if still not detected
     if not has_gpu:
         try:
             sub_kwargs = get_subprocess_kwargs()
@@ -543,7 +473,6 @@ def get_hardware_status():
     # A graphics card being *present* and it being *usable for deep learning*
     # are different facts. Reporting the first as if it were the second told
     # users acceleration was enabled on machines where nothing could use it.
-    cap = compute_capability()
     usable = bool(has_gpu and cap.get("cuda"))
     cpu_arch = platform.processor() or platform.machine() or "x86_64"
 

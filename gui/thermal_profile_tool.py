@@ -811,7 +811,7 @@ class ThermalProfileMapTool(QgsMapTool):
         temperatures = []
         map_points = []
 
-        nodata_val = dp.sourceNoDataValue(1)
+        nodata_val = dp.sourceNoDataValue(1) if dp.sourceHasNoDataValue(1) else None
 
         for i in range(num_samples + 1):
             frac = i / float(num_samples)
@@ -826,8 +826,8 @@ class ThermalProfileMapTool(QgsMapTool):
             value = float("nan")
             if ok and val is not None and not math.isnan(val):
                 if not (nodata_val is not None and math.isfinite(nodata_val)
-                        and abs(val - nodata_val) < 1e-4):
-                    value = round(float(val), 3)
+                        and val == nodata_val):
+                    value = float(val)
 
             # Gaps are kept as gaps rather than dropped: removing them would
             # join the curve straight across missing ground and silently
@@ -842,6 +842,8 @@ class ThermalProfileMapTool(QgsMapTool):
             mu = float(valid.mean())
             sigma = float(valid.std())
             unit = "°C" if mu < 100 else "K"
+            if layer.name().startswith("DISPLAY_"):
+                unit = "index"
             self.profile_extracted.emit(distances, temperatures, mu, sigma, unit, map_points)
         else:
             self.error_occurred.emit(

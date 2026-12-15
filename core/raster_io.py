@@ -190,9 +190,7 @@ def to_float(arr: np.ndarray, nodata) -> np.ndarray:
 def read_float(path: str, band: int = 1) -> Tuple[np.ndarray, RasterInfo]:
     ri = info(path, band)
     ds = gdal.Open(ri.path, gdal.GA_ReadOnly)
-    arr = ds.GetRasterBand(band).ReadAsArray()
-    ds = None
-    return to_float(arr, ri.nodata), ri
+    return read_block(ds, 0, 0, ri.width, ri.height, band), ri
 
 
 def decimated_info(ri: RasterInfo, out_width: int, out_height: int) -> RasterInfo:
@@ -255,9 +253,12 @@ def read_float_preview(path: str, max_cells: int, band: int = 1,
         # without it is still correct, only slightly noisier.
         kwargs.pop("resample_alg", None)
         arr = b.ReadAsArray(**kwargs)
-    nodata = b.GetNoDataValue()
+    arr = to_float(arr, b.GetNoDataValue())
+    if not b.GetMaskFlags() & (gdal.GMF_ALL_VALID | gdal.GMF_NODATA):
+        arr[b.GetMaskBand().ReadAsArray(buf_xsize=out_w,buf_ysize=out_h)==0] = np.nan
+    arr = arr*(b.GetScale() or 1.) + (b.GetOffset() or 0.)
     ds = None
-    return to_float(arr, nodata), decimated_info(ri, out_w, out_h), step
+    return arr, decimated_info(ri, out_w, out_h), step
 
 
 def read_rgb_preview(ref: RasterInfo, src_path: str, stretch_percent: float = 2.0) -> np.ndarray:
@@ -405,7 +406,7 @@ def _decimated_source(ref: RasterInfo, src: RasterInfo, oversample: float = 2.0)
     return mem
 
 
-def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear"):
+def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear", exact=False):
     """Opens ``src_path`` warped onto the reference grid as an in-memory VRT.
 
     When the source already shares the grid exactly it is opened directly, so
@@ -417,7 +418,7 @@ def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear"
     src = info(src_path)
     if ref.same_grid(src):
         return gdal.Open(src.path, gdal.GA_ReadOnly)
-    warp_src = _decimated_source(ref, src) or src.path
+    warp_src = src.path if exact else (_decimated_source(ref, src) or src.path)
     x0, y0, x1, y1 = ref.bounds
     vrt = "/vsimem/tips_align_{}.vrt".format(uuid.uuid4().hex)
     opts = gdal.WarpOptions(
@@ -429,6 +430,7 @@ def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear"
         srcNodata=src.nodata,
         dstNodata=np.nan,
         outputType=gdal.GDT_Float64,
+        overviewLevel="NONE" if exact else "AUTO",
         multithread=True,
         # Bounded so a warp in a worker thread cannot starve the map canvas.
         warpMemoryLimit=_warp_memory_limit(),
@@ -438,6 +440,9 @@ def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear"
         raise IOError("Could not align '{}' to the reference grid.".format(src_path))
     # A VRT over a MEM dataset only stays valid while that dataset lives, so it
     # is kept alive by the returned handle rather than by the caller.
+    original = gdal.Open(src.path)
+    ds._tips_cal = {i: (original.GetRasterBand(i).GetScale(), original.GetRasterBand(i).GetOffset())
+                    for i in range(1, original.RasterCount+1)}
     if warp_src is not src.path:
         ds._tips_source = warp_src
     return ds
@@ -445,7 +450,15 @@ def aligned_dataset(ref: RasterInfo, src_path: str, resampling: str = "bilinear"
 
 def read_block(ds, xoff, yoff, xs, ys, band=1) -> np.ndarray:
     b = ds.GetRasterBand(band)
-    return to_float(b.ReadAsArray(xoff, yoff, xs, ys), b.GetNoDataValue())
+    a = to_float(b.ReadAsArray(xoff, yoff, xs, ys), b.GetNoDataValue())
+    if not b.GetMaskFlags() & (gdal.GMF_ALL_VALID | gdal.GMF_NODATA):
+        a[b.GetMaskBand().ReadAsArray(xoff, yoff, xs, ys) == 0] = np.nan
+    scale, offset = getattr(ds, "_tips_cal", {}).get(band, (b.GetScale(), b.GetOffset()))
+    if scale is not None:
+        a *= scale
+    if offset:
+        a += offset
+    return a
 
 
 def is_file_locked(path: str) -> bool:

@@ -19,6 +19,12 @@ Features:
   - Non-destructive Instant Layer Styling (QgsSingleBandPseudoColorRenderer)
 """
 from __future__ import annotations
+import math
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 import os
 import sys
@@ -165,6 +171,7 @@ class ColorRampWidget(CollapsibleCard):
         self.combo_stretch.addItem("Full Range (Min–Max)", "minmax")
         self.combo_stretch.addItem("Standard Dev (2σ)", "stddev")
         self.combo_stretch.addItem("Custom Range", "custom")
+        self.combo_stretch.setCurrentIndex(1)
         self.combo_stretch.currentIndexChanged.connect(self._on_stretch_changed)
         self.combo_stretch.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         grid.addWidget(lbl_stretch, 1, 0)
@@ -244,7 +251,8 @@ class ColorRampWidget(CollapsibleCard):
         self.btn_apply.setStyleSheet(PRIMARY_BUTTON_STYLE)
         self.btn_apply.clicked.connect(self._on_apply_clicked)
 
-        self.btn_export = QPushButton("Export Colorized GeoTIFF…", self)
+        self.btn_export = QPushButton("Export RGB view…", self)
+        self.btn_export.setToolTip("Saves display colours only. Calculate temperatures on the original band.")
         self.btn_export.setStyleSheet(SECONDARY_BUTTON_STYLE)
         self.btn_export.clicked.connect(self._on_export_clicked)
 
@@ -318,13 +326,17 @@ class ColorRampWidget(CollapsibleCard):
         stretch_mode = self.combo_stretch.currentData()
 
         if stretch_mode == "custom":
+            if self.spin_cmin.value() >= self.spin_cmax.value():
+                raise ValueError("Display minimum must be below maximum.")
             return float(self.spin_cmin.value()), float(self.spin_cmax.value())
 
         # Full stats
-        stats = provider.bandStatistics(band, QgsRasterBandStats.All, layer.extent(), 0)
+        stats = stats_for(layer, band)
         min_val = stats.minimumValue
         max_val = stats.maximumValue
 
+        if not math.isfinite(min_val) or not math.isfinite(max_val):
+            raise ValueError("No valid pixels in this band.")
         if stretch_mode == "minmax":
             return min_val, max_val
 
@@ -366,7 +378,7 @@ class ColorRampWidget(CollapsibleCard):
         """Constructs a calibrated QgsSingleBandPseudoColorRenderer with persistent QgsGradientColorRamp."""
         stops = COLOR_RAMP_DEFINITIONS.get(palette_key, COLOR_RAMP_DEFINITIONS["turbo"])
         if max_val <= min_val:
-            max_val = min_val + 1.0
+            max_val = min_val
 
         val_range = max_val - min_val
 
@@ -387,7 +399,7 @@ class ColorRampWidget(CollapsibleCard):
         items = []
         for frac, color in sorted_stops:
             item_val = min_val + frac * val_range
-            lbl = f"{item_val:.2f}"
+            lbl = f"{item_val:.9g}"
             items.append(QgsColorRampShader.ColorRampItem(item_val, color, lbl))
 
         items.sort(key=lambda x: x.value)
@@ -395,7 +407,7 @@ class ColorRampWidget(CollapsibleCard):
         shader_fn = QgsColorRampShader(min_val, max_val)
         shader_fn.setColorRampType(QgsColorRampShader.Interpolated)
         shader_fn.setClassificationMode(QgsColorRampShader.Continuous)
-        shader_fn.setColorRampItemList(items)
+        shader_fn.setColorRampItemList(items if val_range else items[:1])
         shader_fn.setSourceColorRamp(gradient_ramp)
 
         raster_shader = QgsRasterShader()
@@ -428,6 +440,13 @@ class ColorRampWidget(CollapsibleCard):
         try:
             min_val, max_val = self._calculate_stretch_range(layer, band)
             renderer = self._build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert)
+            st = stats_for(layer, band)
+            if self.combo_stretch.currentData() != "minmax":
+                fn = renderer.shader().rasterShaderFunction()
+                items = fn.colorRampItemList()
+                for index, bound in ((0, st.minimumValue), (-1, st.maximumValue)):
+                    items[index].label = "Display {:.9g} | Data {:.9g}".format(items[index].value, bound)
+                fn.setColorRampItemList(items)
             layer.setRenderer(renderer)
             layer.triggerRepaint()
             if hasattr(layer, "emitStyleChanged"):

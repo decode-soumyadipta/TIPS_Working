@@ -160,6 +160,8 @@ def reproject_raster_to_degrees(
             "dst_crs": "EPSG:{}".format(target_epsg),
         }
 
+    calibration = [(b.GetScale(), b.GetOffset(), b.GetUnitType()) for b in
+                   (src_ds.GetRasterBand(i+1) for i in range(src_ds.RasterCount))]
     band1 = src_ds.GetRasterBand(1)
     type_name = gdal.GetDataTypeName(band1.DataType)
     resample_alg = _pick_resampling(type_name, resampling)
@@ -198,11 +200,23 @@ def reproject_raster_to_degrees(
         warp_kwargs["srcNodata"] = nodata
         warp_kwargs["dstNodata"] = nodata
 
+    elif is_float:
+        warp_kwargs["dstNodata"] = float("nan")
+
     _emit(15.0, "Warping {} -> EPSG:{}...".format(src_crs_label, target_epsg))
     try:
         out_ds = gdal.Warp(str(tmp_path), str(src_path), **warp_kwargs)
         if out_ds is None:
             raise RuntimeError("gdal.Warp returned no dataset.")
+        # GDAL 3.1 Warp may discard calibration even when it preserves packed DNs.
+        for i, (scale, offset, unit) in enumerate(calibration, 1):
+            dest_band = out_ds.GetRasterBand(i)
+            if scale is not None:
+                dest_band.SetScale(scale)
+            if offset is not None:
+                dest_band.SetOffset(offset)
+            if unit:
+                dest_band.SetUnitType(unit)
         out_ds.FlushCache()
         out_ds = None
     except Exception:

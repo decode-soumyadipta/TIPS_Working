@@ -68,16 +68,16 @@ class AggregateWidget(ToolPage):
         self.combo_grid.addItem("Keep image size (block-filled)", "original")
         self.combo_grid.addItem("Coarse cells (factor x cell size)", "coarse")
         self.combo_grid.currentIndexChanged.connect(self._update_hint)
-        self.add_row("Output grid", self.combo_grid)
+        self.advanced_row("Output grid", self.combo_grid)
 
         self.combo_extent = QComboBox(self)
         self.combo_extent.addItem("Expand (include partial blocks)", "expand")
         self.combo_extent.addItem("Truncate (complete blocks only)", "truncate")
-        self.add_row("Edges", self.combo_extent)
+        self.advanced_row("Edges", self.combo_extent)
 
         self.chk_nodata = QCheckBox("Ignore NoData within blocks", self)
         self.chk_nodata.setChecked(True)
-        self.add_widget(self.chk_nodata)
+        self.advanced_row("", self.chk_nodata)
 
         self.out = OutputRow("aggregate", parent=self)
         self.add_row("File", self.out)
@@ -323,7 +323,7 @@ class RasterToPointWidget(ToolPage):
         self.spin_step.setValue(1)
         self.spin_step.setToolTip("Keep every Nth row and column")
         self.spin_step.valueChanged.connect(lambda _v: self._estimate())
-        self.add_row("Every Nth cell", self.spin_step)
+        self.advanced_row("Every Nth cell", self.spin_step)
 
         self.chk_ll = QCheckBox("Add WGS 84 latitude / longitude fields", self)
         self.chk_ll.setChecked(True)

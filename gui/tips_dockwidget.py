@@ -21,6 +21,11 @@ automatically, and every file is written under the configured output folder,
 so nothing an analyst generates is left only in memory.
 """
 from __future__ import annotations
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 import math
 import os
@@ -149,11 +154,13 @@ def _pick(params, keys):
 # Navigator catalogue: (group, [(title, attribute, factory key), ...]).
 CATALOG = [
     ("Quick Tools", [
+        ("Draw Thermal Profile", "profile_widget"),
         ("Convert to Decimal Degrees", "reproject_widget"),
         ("Raster Info & Statistics", "statistics_widget"),
         ("Temperature Conversion", "kelvin_widget"),
     ]),
     ("Visualization", [
+        ("Adaptive Contrast", "contrast_widget"),
         ("Time Series & Timelapse", "timeseries_widget"),
         ("Swipe", "swipe_widget"),
         ("Geo-Linking", "geolink_widget"),
@@ -161,6 +168,9 @@ CATALOG = [
         ("Display & Enhancement", "layer_display_widget"),
     ]),
     ("Calibration & Alignment", [
+        ("Open Thermal Data", "open_widget"),
+        ("AOI Emissivity Correction", "aoi_widget"),
+        ("Noise Reduction", "noise_widget"),
         ("Frame Composite", "frame_stack_widget"),
         ("Co-registration", "coreg_widget"),
         ("Super-Resolution", "sr_widget"),
@@ -371,6 +381,10 @@ class TIPSDockWidget(QgsDockWidget):
         self.histogram_widget = HistogramWidget(i)
         self.anomaly_widget = ThermalAnomalyWidget(i)
         self.activity_mask_widget = ActivityMaskWidget(i)
+        from .thermal_tools import ProfilePage, ThermalPage
+        self.profile_widget = ProfilePage(i, self.activity_mask_widget)
+        for mode in ("open", "noise", "contrast", "aoi"):
+            setattr(self, mode + "_widget", ThermalPage(i, mode))
         self.hotspot_widget = HotspotWidget(i)
         self.trend_widget = TrendWidget(i)
         self.change_widget = ChangeDetectionWidget(i)
@@ -758,6 +772,8 @@ class TIPSDockWidget(QgsDockWidget):
         if replace_same_name:
             for old in project.mapLayersByName(layer.name()):
                 project.removeMapLayer(old.id())
+        if isinstance(layer, QgsRasterLayer) and layer.bandCount() == 1:
+            fit_legend(layer)
         project.addMapLayer(layer)
         if self.iface:
             self.iface.setActiveLayer(layer)
@@ -911,6 +927,7 @@ class TIPSDockWidget(QgsDockWidget):
                 # the captured style remains valid on the reprojected grid.
                 layer.setRenderer(item["renderer"])
                 layer.renderer().setOpacity(item["opacity"])
+                fit_legend(layer)
             project.addMapLayer(layer, False)
             parent = item["parent"] if item["parent"] is not None else project.layerTreeRoot()
             try:
@@ -1053,30 +1070,7 @@ class TIPSDockWidget(QgsDockWidget):
         except Exception as exc:
             self.log_widget.append_log("[Warning] Could not copy input layer's style: {}".format(exc))
 
-        # Transparent NoData / zero margin so padded borders are never coloured.
-        try:
-            from qgis.core import QgsRasterTransparency
-            trans = QgsRasterTransparency()
-            items = []
-            zero = QgsRasterTransparency.TransparentSingleValuePixel()
-            zero.min = 0.0
-            zero.max = 0.0
-            zero.percentTransparent = 100.0
-            items.append(zero)
-            dp = rlayer.dataProvider()
-            nd = dp.sourceNoDataValue(1) if dp else None
-            if nd is not None and not (isinstance(nd, float) and math.isnan(nd)) and nd != 0.0:
-                nd_item = QgsRasterTransparency.TransparentSingleValuePixel()
-                nd_item.min = float(nd)
-                nd_item.max = float(nd)
-                nd_item.percentTransparent = 100.0
-                items.append(nd_item)
-            trans.setTransparentSingleValuePixelList(items)
-            if rlayer.renderer():
-                rlayer.renderer().setRasterTransparency(trans)
-        except Exception as exc:
-            self.log_widget.append_log("[Warning] Could not set NoData transparency: {}".format(exc))
-
+        # The output declares its own NoData. Zero Celsius is a valid measurement.
         self._add_layer(rlayer, replace_same_name=False, zoom=True)
         self.iface.messageBar().pushSuccess("TIPS", "Super-resolved layer added: {}".format(rlayer.name()))
 
@@ -1186,5 +1180,14 @@ class TIPSDockWidget(QgsDockWidget):
 
     def cleanup(self):
         """Releases child resources such as the GeoLink secondary dock."""
+        if hasattr(self, "draw_widget"):
+            drag = self.draw_widget._drag_filter
+            try:
+                view = drag.canvas.viewport()
+                drag.reset(view)
+                view.removeEventFilter(drag)
+                self.aoi_widget.session.stop()
+            except RuntimeError:
+                pass
         if hasattr(self, "geolink_widget") and self.geolink_widget:
             self.geolink_widget.cleanup()

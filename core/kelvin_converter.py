@@ -94,7 +94,7 @@ def _sample_median(band, width: int, height: int, nodata) -> Optional[float]:
     if arr is None:
         return None
     arr = arr.astype(np.float64, copy=False)
-    vals = arr[_valid(arr, nodata)]
+    vals = arr[_valid(arr, nodata)].astype(np.float64) * (band.GetScale() or 1.) + (band.GetOffset() or 0.)
     return float(np.median(vals)) if vals.size else None
 
 
@@ -237,6 +237,9 @@ def convert_temperature(
             # float64 arithmetic; a single rounding to float32 happens on write.
             arr = arr.astype(np.float64, copy=False)
             valid = _valid(arr, nodata)
+            if not band.GetMaskFlags() & (gdal.GMF_ALL_VALID | gdal.GMF_NODATA):
+                valid &= band.GetMaskBand().ReadAsArray(xo,yo,xs,ys) != 0
+            arr = arr * (band.GetScale() or 1.) + (band.GetOffset() or 0.)
 
             out = np.empty(arr.shape, dtype=np.float64)
             out[valid] = arr[valid] + offset

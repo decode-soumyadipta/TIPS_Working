@@ -116,7 +116,7 @@ class ActivityMaskWidget(ToolPage):
         self.combo_window.setToolTip(
             "Size of the neighbourhood that defines 'background'. It should be comfortably "
             "larger than the features you are looking for.")
-        self.add_row("Local window", self.combo_window)
+        self.advanced_row("Local window", self.combo_window)
 
         self.spin_min_delta = QDoubleSpinBox(self)
         self.spin_min_delta.setRange(0.0, 200.0)
@@ -127,14 +127,14 @@ class ActivityMaskWidget(ToolPage):
             "A region must also be at least this much warmer than its background, in the "
             "raster's own units. This is what suppresses false alarms over flat, uniform "
             "ground, where the local spread is tiny. Set 0 to disable.")
-        self.add_row("Minimum rise", self.spin_min_delta)
+        self.advanced_row("Minimum rise", self.spin_min_delta)
 
         self.spin_min_area = QSpinBox(self)
         self.spin_min_area.setRange(1, 500)
         self.spin_min_area.setValue(4)
         self.spin_min_area.setSuffix(" px")
         self.spin_min_area.setToolTip("Discards regions smaller than this as isolated noise.")
-        self.add_row("Minimum region", self.spin_min_area)
+        self.advanced_row("Minimum region", self.spin_min_area)
 
         # ── Inspection ──────────────────────────────────────────────────────
         self.btn_draw_profile = self.secondary_button(

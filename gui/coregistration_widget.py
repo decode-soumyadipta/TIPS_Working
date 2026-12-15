@@ -101,7 +101,15 @@ class CoregistrationWidget(CollapsibleCard):
 
         p_grid.setColumnStretch(0, 0)
         p_grid.setColumnStretch(1, 1)
-        layout.addLayout(p_grid)
+        from qgis.PyQt.QtWidgets import QWidget as Panel
+        panel = Panel(self)
+        panel.setLayout(p_grid)
+        panel.hide()
+        toggle = QPushButton("Advanced settings",self)
+        toggle.setCheckable(True)
+        toggle.toggled.connect(panel.setVisible)
+        layout.addWidget(toggle)
+        layout.addWidget(panel)
 
         # ── 4. Run Button ──────────────────────────────────────────────────
         self.btn_run = QPushButton("Run Co-registration", self)

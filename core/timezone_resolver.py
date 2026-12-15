@@ -220,7 +220,6 @@ def _init_state() -> None:
         _state["tz_cache"] = {}
 
         _state["boundaries_path"] = _find_world_boundaries() if HAS_OGR else None
-        _state["boundaries_ds"] = None
         _state["point_cache"] = {}
 
         if not dbs:
@@ -245,9 +244,9 @@ def _locate(lat: float, lon: float) -> Tuple[Optional[str], Optional[str], Optio
         return cache[key]
 
     with _lock:
-        if _state["boundaries_ds"] is None:
-            _state["boundaries_ds"] = ogr.Open(path, 0)
-        ds = _state["boundaries_ds"]
+        # Cache the lookup result only. A process-global OGR handle can outlive
+        # QGIS and its GDAL drivers during Windows shutdown.
+        ds = ogr.Open(path, 0)
         result: Tuple[Optional[str], Optional[str], Optional[str]] = (None, None, None)
         if ds is not None:
             layer = ds.GetLayerByName("states_provinces") or ds.GetLayer(0)

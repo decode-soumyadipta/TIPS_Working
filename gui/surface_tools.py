@@ -268,11 +268,11 @@ class Surface3DView(QWidget):
             yaw = math.radians(self.yaw)
             rx, ry = math.cos(yaw), math.sin(yaw)          # screen-right in surface axes
             fx, fy = math.sin(yaw), -math.cos(yaw)         # screen-up (into the scene)
-            self.pan[0] -= (d.x() * rx + d.y() * fx) * k
-            self.pan[1] -= (d.x() * ry + d.y() * fy) * k
+            self.pan[0] -= (d.x() * rx - d.y() * fx) * k
+            self.pan[1] -= (d.x() * ry - d.y() * fy) * k
         else:
-            self.yaw += d.x() * 0.35
-            self.pitch = min(1.0, max(0.0, self.pitch - d.y() * 0.004))
+            self.yaw -= d.x() * 0.35
+            self.pitch = min(1.0, max(0.0, self.pitch + d.y() * 0.004))
         self._render_interactive()
         e.accept()
 
@@ -295,10 +295,10 @@ class Surface3DView(QWidget):
         self._render_final()
 
     def wheelEvent(self, e):
-        delta = e.angleDelta().y()
+        delta = e.pixelDelta().y() * 2 or e.angleDelta().y()
         if not delta:
             return
-        factor = 1.15 ** (delta / 120.0)
+        factor = 1.15 ** (max(-480, min(480, delta)) / 120.0)
         self.zoom = min(8.0, max(0.25, self.zoom * factor))
         self._render_interactive()
         e.accept()
@@ -498,7 +498,7 @@ class ThermalSurfaceWidget(ToolPage):
         self.spin_smooth.setSingleStep(0.5)
         self.spin_smooth.setValue(1.5)
         self.spin_smooth.setSuffix(" px")
-        self.add_row("Smoothing", self.spin_smooth)
+        self.advanced_row("Smoothing", self.spin_smooth)
 
         self.spin_clip = QDoubleSpinBox(self)
         self.spin_clip.setRange(0, 10)
@@ -506,7 +506,7 @@ class ThermalSurfaceWidget(ToolPage):
         self.spin_clip.setValue(1.0)
         self.spin_clip.setSuffix(" %")
         self.spin_clip.setToolTip("Clip this percentage at both ends of the temperature range")
-        self.add_row("Clip range", self.spin_clip)
+        self.advanced_row("Clip range", self.spin_clip)
 
         self.chk_auto_vs = QCheckBox("Auto", self)
         self.chk_auto_vs.setChecked(True)
@@ -522,7 +522,7 @@ class ThermalSurfaceWidget(ToolPage):
         wl.setSpacing(4)
         wl.addWidget(self.chk_auto_vs)
         wl.addWidget(self.spin_vs, 1)
-        self.add_row("Vertical scale", w)
+        self.advanced_row("Vertical scale", w)
 
         self.combo_ramp = QComboBox(self)
         for l_, k in RAMPS:
@@ -531,7 +531,7 @@ class ThermalSurfaceWidget(ToolPage):
         self.combo_stretch = QComboBox(self)
         for l_, k in STRETCHES:
             self.combo_stretch.addItem(l_, k)
-        self.add_row("Stretch", self.combo_stretch)
+        self.advanced_row("Stretch", self.combo_stretch)
 
         self.combo_eo = QgsMapLayerComboBox(self)
         self.combo_eo.setFilters(QgsMapLayerProxyModel.RasterLayer)
@@ -543,7 +543,7 @@ class ThermalSurfaceWidget(ToolPage):
         self.spin_opacity.setRange(0, 1)
         self.spin_opacity.setSingleStep(0.05)
         self.spin_opacity.setValue(0.75)
-        self.add_row("EO opacity", self.spin_opacity)
+        self.advanced_row("EO opacity", self.spin_opacity)
 
         self.combo_detail = QComboBox(self)
         for label, cells in [("Fast (300 cells)", 300), ("Balanced (420 cells)", 420),
@@ -554,7 +554,7 @@ class ThermalSurfaceWidget(ToolPage):
             "Size of the grid the 3D view draws. The raster is read decimated to this "
             "size, so a larger value costs more time and memory but resolves finer relief. "
             "It affects the interactive view only, never exported products.")
-        self.add_row("Preview detail", self.combo_detail)
+        self.advanced_row("Preview detail", self.combo_detail)
 
         self.btn_view = self.secondary_button("Open 3D view", self._open_view, "layers")
         self.add_widget(self.btn_view)

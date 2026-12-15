@@ -108,7 +108,7 @@ class FrameCompositeWidget(ToolPage):
             "gives for this acquisition. A finer size only interpolates: the "
             "frames of a burst do not sample the ground at enough different "
             "sub-pixel positions to add real detail.")
-        self.add_row("Pixel size", self.spin_px)
+        self.advanced_row("Pixel size", self.spin_px)
 
         self.out = OutputRow("frame_composite", parent=self)
         self.add_row("Output", self.out)

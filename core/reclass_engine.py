@@ -74,7 +74,7 @@ def unique_values(path: str, max_values: int = 1024) -> Dict[str, Any]:
     cats = band.GetRasterCategoryNames() or []
     counts: Dict[float, int] = {}
     for xo, yo, xs, ys in rio.iter_windows(ri.width, ri.height, 2048):
-        a = rio.to_float(band.ReadAsArray(xo, yo, xs, ys), ri.nodata)
+        a = rio.read_block(ds,xo,yo,xs,ys)
         v = a[~np.isnan(a)]
         if not v.size:
             continue
@@ -219,7 +219,7 @@ def reclassify(
         for i, (xo, yo, xs, ys) in enumerate(windows):
             if is_cancelled and is_cancelled():
                 raise RuntimeError("Reclassification cancelled.")
-            a = rio.to_float(band.ReadAsArray(xo, yo, xs, ys), ri.nodata)
+            a = rio.read_block(src,xo,yo,xs,ys)
             valid = ~np.isnan(a)
             res = np.full(a.shape, np.nan)
             matched = np.zeros(a.shape, dtype=bool)

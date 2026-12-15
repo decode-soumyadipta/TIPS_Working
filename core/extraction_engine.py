@@ -186,7 +186,15 @@ def extract_by_mask(
     if ds is None:
         raise IOError("Extraction failed.")
     b = ds.GetRasterBand(1)
-    arr = rio.to_float(b.ReadAsArray(), b.GetNoDataValue())
+    original = gdal.Open(ri.path)
+    src_band = original.GetRasterBand(1)
+    if src_band.GetScale() is not None:
+        b.SetScale(src_band.GetScale())
+    if src_band.GetOffset() is not None:
+        b.SetOffset(src_band.GetOffset())
+    if src_band.GetUnitType():
+        b.SetUnitType(src_band.GetUnitType())
+    arr = rio.read_block(ds, 0, 0, ds.RasterXSize, ds.RasterYSize)
     n_valid = int((~np.isnan(arr)).sum())
     try:
         b.ComputeStatistics(False)
@@ -246,7 +254,7 @@ def raster_to_point(
     _emit(2, "Counting qualifying cells...")
     total = 0
     for xo, yo, xs, ys in rio.iter_windows(ri.width, ri.height, 2048):
-        a = rio.to_float(band.ReadAsArray(xo, yo, xs, ys), ri.nodata)
+        a = rio.read_block(src,xo,yo,xs,ys)
         m = _point_mask(a, xo, yo, step, value_min, value_max)
         total += int(m.sum())
     if total == 0:
@@ -292,7 +300,7 @@ def raster_to_point(
         for xo, yo, xs, ys in rio.iter_windows(ri.width, ri.height, 1024):
             if is_cancelled and is_cancelled():
                 raise RuntimeError("Conversion cancelled.")
-            a = rio.to_float(band.ReadAsArray(xo, yo, xs, ys), ri.nodata)
+            a = rio.read_block(src,xo,yo,xs,ys)
             m = _point_mask(a, xo, yo, step, value_min, value_max)
             rr, cc = np.nonzero(m)
             if not rr.size:
@@ -417,7 +425,7 @@ def sample_rasters(
             ry0, ry1 = int(need_rows[inside].min()), int(need_rows[inside].max())
             rx0, rx1 = int(need_cols[inside].min()), int(need_cols[inside].max())
             # Read only the window covering the points.
-            win = rio.to_float(band.ReadAsArray(rx0, ry0, rx1 - rx0 + 1, ry1 - ry0 + 1), ri.nodata)
+            win = rio.read_block(ds,rx0,ry0,rx1-rx0+1,ry1-ry0+1)
 
             def cell(r, c):
                 if r < 0 or c < 0 or r >= ri.height or c >= ri.width:

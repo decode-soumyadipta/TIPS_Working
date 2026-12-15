@@ -42,6 +42,7 @@ block by block, so scene size is bounded by disk rather than memory.
 from __future__ import annotations
 
 import ast
+import os
 import math
 import operator
 from typing import Any, Callable, Dict, List, Optional
@@ -368,7 +369,7 @@ def run_calculation(
     _emit(2, "Aligning {} raster(s) to the grid of {}...".format(len(refs), ref_letter))
     datasets = {}
     for r in refs:
-        datasets[r] = rio.aligned_dataset(ref, rasters[r], resampling)
+        datasets[r] = rio.aligned_dataset(ref, rasters[r], resampling, exact=True)
 
     stats = {}
     needed = referenced_stats(tree)
@@ -379,7 +380,11 @@ def run_calculation(
         for k, v in st.items():
             stats[(letter, k)] = v
 
+    if any(os.path.normcase(os.path.abspath(rio.clean_path(p))) == os.path.normcase(os.path.abspath(output_path))
+           for p in rasters.values()):
+        raise ValueError("Choose a separate output file.")
     out_ds = rio.create_like(ref, output_path, "Float32", float("nan"))
+    output_path = out_ds.GetDescription()
     band = out_ds.GetRasterBand(1)
     windows = list(rio.iter_windows(ref.width, ref.height, 1024))
     n_valid = 0
@@ -400,7 +405,12 @@ def run_calculation(
                 res[allnan] = np.nan
             res = np.broadcast_to(_f(res), (ys, xs)).astype(np.float64)
             res[~np.isfinite(res)] = np.nan
-            band.WriteArray(res.astype(np.float32), xo, yo)
+            if len(refs) == 1 and not any(isinstance(node, ast.Call) and node.func.id.lower() in
+                                           ("isnull", "count") for node in ast.walk(tree)):
+                res[np.isnan(env["rasters"][refs[0]])] = np.nan
+            res = res.astype(np.float32)
+            res[~np.isfinite(res)] = np.nan
+            band.WriteArray(res, xo, yo)
             v = res[~np.isnan(res)]
             if v.size:
                 n_valid += int(v.size)

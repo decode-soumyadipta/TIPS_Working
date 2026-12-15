@@ -6,11 +6,15 @@ Map algebra across up to eight single-band thermal rasters, with ArcGIS-style
 conditional functions and a condition builder.
 
 Outputs that pass pixels through unchanged -- e.g. ``Con(A > 35, A)`` -- keep
-the exact source values, and the result layer is displayed with the same colour
-stretch as its source raster so the two compare directly.
+the source values to Float32 precision. The continuous palette is fitted to the result.
 """
 
 from __future__ import annotations
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 import ast
 import os
@@ -228,10 +232,10 @@ class RasterCalculatorWidget(ToolPage):
         for label, key in (("Bilinear", "bilinear"), ("Nearest", "nearest"), ("Cubic", "cubic")):
             self.combo_resample.addItem(label, key)
         self.combo_resample.setToolTip("Used only for rasters on a different grid than the output")
-        self.add_row("Resampling", self.combo_resample)
+        self.advanced_row("Resampling", self.combo_resample)
         self.combo_style = QComboBox(self)
-        self.combo_style.setToolTip("Display the result with the colour stretch of this input")
-        self.add_row("Stretch from", self.combo_style)
+        self.combo_style.setToolTip("Display the result with the palette of this input fitted to the output range")
+        self.advanced_row("Palette from", self.combo_style)
         self.out = OutputRow("calculator", parent=self)
         self.add_row("File", self.out)
         self.add_run_button("Calculate", self._run)
@@ -252,12 +256,31 @@ class RasterCalculatorWidget(ToolPage):
         if n > 0:
             combo.setLayer(None)
         combo.layerChanged.connect(lambda _l: self._refresh_letters())
-        self.slot_grid.addWidget(lbl, n, 0)
-        self.slot_grid.addWidget(combo, n, 1)
+        self.slot_grid.addWidget(lbl, 2*n, 0)
+        hint = QLabel(self.slot_widget)
+        hint.setWordWrap(True)
+        def update_range(*args):
+            layer = combo.currentLayer()
+            hint.clear()
+            if layer and self.isVisible():
+                try:
+                    st = stats_for(layer)
+                    hint.setText("Data   {:.9g}  to  {:.9g}".format(st.minimumValue, st.maximumValue))
+                except Exception:
+                    hint.setText("Range unavailable")
+        combo.layerChanged.connect(update_range)
+        combo.update_range = update_range
+        self.slot_grid.addWidget(hint, 2*n+1, 1)
+        self.slot_grid.addWidget(combo, 2*n, 1)
         self.slots.append((letter, combo))
         self._inputs.append(combo)
         self.btn_add_slot.setEnabled(len(self.slots) < self.MAX_RASTERS)
         self._refresh_letters()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        for _, combo in self.slots:
+            combo.update_range()
 
     def assigned(self):
         out = {}
@@ -419,4 +442,4 @@ class RasterCalculatorWidget(ToolPage):
 
 def _num(v):
     v = float(v)
-    return str(int(v)) if v.is_integer() else "{:.6g}".format(v)
+    return str(int(v)) if v.is_integer() else "{:.9g}".format(v)

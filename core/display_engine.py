@@ -135,7 +135,7 @@ def describe(result: Dict[str, Any], unit: str = "") -> str:
     # Sampled statistics can miss the true extremes by a noticeable margin, so
     # a range derived from them is labelled rather than presented as measured.
     qualifier = "approximately " if result.get("estimated") else ""
-    return ("Displaying {:.4g} to {:.4g}{} from {}. Band range {}{:.4g} to {:.4g}{}, "
-            "mean {:.4g}, sigma {:.4g}.".format(
+    return ("Displaying {:.9g} to {:.9g}{} from {}. Band range {}{:.9g} to {:.9g}{}, "
+            "mean {:.9g}, sigma {:.9g}.".format(
                 result["min"], result["max"], u, result["source"],
                 qualifier, s["min"], s["max"], u, s["mean"], s["std"]))

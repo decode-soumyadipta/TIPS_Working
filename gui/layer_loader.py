@@ -6,11 +6,15 @@ Adds tool results to the Layers panel with appropriate styling.
 
 ``same_style_as`` copies the *renderer* of an input layer onto the result, so a
 calculator or extraction output that keeps original temperatures is displayed
-with exactly the same colour stretch as the image it came from -- identical
-values render as identical colours, and the two layers can be compared by eye.
+with the input palette fitted to the actual output extrema.
 """
 
 from __future__ import annotations
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 import os
 
@@ -68,6 +72,8 @@ class LayerLoader(object):
             shader.setRasterShaderFunction(fn)
             layer.setRenderer(QgsSingleBandPseudoColorRenderer(layer.dataProvider(), 1, shader))
 
+        if isinstance(layer, QgsRasterLayer) and layer.bandCount() == 1 and not paletted and not ramp_stops:
+            fit_legend(layer)
         return self._add(layer, replace, zoom)
 
     # ── Vectors ─────────────────────────────────────────────────────────────

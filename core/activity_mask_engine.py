@@ -218,7 +218,7 @@ def run_activity_mask_extraction(
     if HAS_RASTERIO:
         with rasterio.open(input_path) as src:
             profile = src.profile.copy()
-            nodata_val = src.nodata
+            nodata_val = None
             crs = src.crs
             
             if roi_bbox:
@@ -230,14 +230,16 @@ def run_activity_mask_extraction(
                 win = win.intersection(full_win)
                 # Round window coordinates to integers
                 win = win.round_offsets().round_lengths()
-                data = src.read(1, window=win).astype(np.float32)
+                data = src.read(1, window=win, masked=True).astype(np.float64).filled(np.nan)
                 transform = rasterio.windows.transform(win, src.transform)
                 profile['height'] = data.shape[0]
                 profile['width'] = data.shape[1]
                 profile['transform'] = transform
             else:
                 transform = src.transform
-                data = src.read(1).astype(np.float32)
+                data = src.read(1, masked=True).astype(np.float64).filled(np.nan)
+
+            data = data * src.scales[0] + src.offsets[0]
 
             res_x = abs(transform[0]) if transform else 1.0
             res_y = abs(transform[4]) if transform else 1.0
@@ -247,7 +249,11 @@ def run_activity_mask_extraction(
         if ds is None:
             raise IOError(f"Failed to open raster: {input_path}")
         band = ds.GetRasterBand(1)
-        nodata_val = band.GetNoDataValue()
+        try:
+            from . import raster_io as rio
+        except ImportError:
+            from core import raster_io as rio
+        nodata_val = None
         full_transform = ds.GetGeoTransform()
         crs_wkt = ds.GetProjection()
         crs = osr.SpatialReference()
@@ -263,13 +269,13 @@ def run_activity_mask_extraction(
             py_end = int(min(ds.RasterYSize, (min_y - gt[3]) / gt[5]))
             win_w = max(1, px_end - px_start)
             win_h = max(1, py_end - py_start)
-            data = band.ReadAsArray(px_start, py_start, win_w, win_h).astype(np.float32)
+            data = rio.read_block(ds,px_start,py_start,win_w,win_h)
             transform = (
                 gt[0] + px_start * gt[1], gt[1], gt[2],
                 gt[3] + py_start * gt[5], gt[4], gt[5]
             )
         else:
-            data = band.ReadAsArray().astype(np.float32)
+            data = rio.read_block(ds,0,0,ds.RasterXSize,ds.RasterYSize)
             transform = full_transform
 
         res_x = abs(transform[1]) if transform else 1.0

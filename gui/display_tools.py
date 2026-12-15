@@ -17,6 +17,11 @@ Two rules shape this panel:
 """
 
 from __future__ import annotations
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import (
@@ -115,7 +120,7 @@ class LayerDisplayWidget(ToolPage):
         self.combo_stretch = QComboBox(self)
         for label, key in de.STRETCH_METHODS:
             self.combo_stretch.addItem(label, key)
-        self.combo_stretch.setCurrentIndex(2)          # percent clip
+        self.combo_stretch.setCurrentIndex(1)
         self.combo_stretch.currentIndexChanged.connect(self._on_stretch_changed)
         self.combo_stretch.setToolTip(
             "How stored values are mapped onto the display range.\n"
@@ -160,7 +165,7 @@ class LayerDisplayWidget(ToolPage):
         self.combo_extent.setToolTip(
             "Measure the statistics over the whole raster, or only over what is "
             "currently on screen.")
-        self.add_row("Statistics from", self.combo_extent)
+        self.advanced_row("Statistics from", self.combo_extent)
 
         self.combo_accuracy = QComboBox(self)
         for label, key in de.STAT_ACCURACY:
@@ -168,7 +173,8 @@ class LayerDisplayWidget(ToolPage):
         self.combo_accuracy.setToolTip(
             "Estimated samples the raster and is near-instant. Exact reads every "
             "pixel -- use it when the displayed range must be exactly reproducible.")
-        self.add_row("Accuracy", self.combo_accuracy)
+        self.combo_accuracy.setCurrentIndex(1)
+        self.combo_accuracy.hide()
 
         for w in (self.spin_low, self.spin_high, self.spin_std, self.spin_min, self.spin_max):
             w.valueChanged.connect(self._queue_apply)
@@ -190,17 +196,17 @@ class LayerDisplayWidget(ToolPage):
         self.sl_gamma.setToolTip(
             "Bends the mapping between value and brightness. Below 1 lifts the dark end "
             "(useful for cool background detail); above 1 favours the bright end.")
-        self.add_row("Gamma", self.sl_gamma)
+        self.advanced_row("Gamma", self.sl_gamma)
 
         self.sl_saturation = _SliderRow(-100, 100, 0, 1.0, "", 0, self)
         self.sl_saturation.setToolTip("Colour intensity. Has no effect on a grey display.")
-        self.add_row("Saturation", self.sl_saturation)
+        self.advanced_row("Saturation", self.sl_saturation)
 
         self.combo_gray = QComboBox(self)
         for label, mode in GRAYSCALE_MODES:
             self.combo_gray.addItem(label, mode)
         self.combo_gray.setToolTip("Draw a colour layer as grey, by the chosen conversion.")
-        self.add_row("Greyscale", self.combo_gray)
+        self.advanced_row("Greyscale", self.combo_gray)
 
         self.chk_invert = QCheckBox("Invert (white becomes hot)", self)
         self.chk_invert.setToolTip(
@@ -419,6 +425,10 @@ class LayerDisplayWidget(ToolPage):
     def _compute_range(self, method=None):
         layer = self._layer()
         method = method or self.combo_stretch.currentData()
+        if method=="minmax" and self.combo_extent.currentData()=="whole":
+            st = stats_for(layer,self._band())
+            stats = dict(min=st.minimumValue,max=st.maximumValue,mean=st.mean,std=st.stdDev)
+            return dict(min=stats["min"],max=stats["max"],source="full band",stats=stats,estimated=False)
         return de.band_range(
             layer, self._band(), method,
             extent=self._extent_for_stats(layer),
@@ -462,6 +472,8 @@ class LayerDisplayWidget(ToolPage):
                 QgsContrastEnhancement.StretchToMinimumMaximum, True)
             enh.setMinimumValue(lo)
             enh.setMaximumValue(hi)
+            if not hasattr(renderer, "setContrastEnhancement") and hasattr(renderer, "band") and renderer.band() == self._band():
+                fit_legend(layer, (result["min"], result["max"]), self.chk_invert.isChecked())
             if hasattr(renderer, "setContrastEnhancement"):
                 if isinstance(renderer, QgsSingleBandGrayRenderer):
                     renderer.setGrayBand(self._band())
@@ -566,7 +578,7 @@ class LayerDisplayWidget(ToolPage):
             self.spin_low.setValue(de.DEFAULT_PERCENT_LOW)
             self.spin_high.setValue(de.DEFAULT_PERCENT_HIGH)
             self.spin_std.setValue(de.DEFAULT_STDDEV)
-            self.combo_stretch.setCurrentIndex(self.combo_stretch.findData("percent"))
+            self.combo_stretch.setCurrentIndex(self.combo_stretch.findData("minmax"))
             self._sync_visibility()
         finally:
             self._loading = False

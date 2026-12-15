@@ -146,12 +146,12 @@ class ReprojectWidget(CollapsibleCard):
         layout.addWidget(self.lbl_status)
 
         self.refresh_layers()
-        QgsProject.instance().layersAdded.connect(lambda _: self.refresh_layers())
-        QgsProject.instance().layersRemoved.connect(lambda _: self.refresh_layers())
+        QgsProject.instance().layersAdded.connect(self.refresh_layers)
+        QgsProject.instance().layersRemoved.connect(self.refresh_layers)
 
     # ── Layer list ──────────────────────────────────────────────────────────
 
-    def refresh_layers(self):
+    def refresh_layers(self, *_):
         checked = {
             self.list_layers.item(i).data(Qt.UserRole)
             for i in range(self.list_layers.count())

@@ -17,6 +17,11 @@ being filled with guesses -- an unknown acquisition time is reported as unknown.
 """
 
 from __future__ import annotations
+try:
+    from .ranges import stats_for, fit_legend
+except ImportError:
+    from gui.ranges import stats_for, fit_legend
+
 
 import csv
 import math
@@ -157,6 +162,8 @@ class RasterStatisticsWidget(CollapsibleCard):
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
+    def showEvent(self, event):
+        super().showEvent(event)
         self._refresh()
 
     # ── Data collection ─────────────────────────────────────────────────────
@@ -171,6 +178,8 @@ class RasterStatisticsWidget(CollapsibleCard):
         return [layer] if isinstance(layer, QgsRasterLayer) and layer.isValid() else []
 
     def _refresh(self):
+        if not self.isVisible():
+            return
         self.combo_layer.setEnabled(self.combo_scope.currentData() != "all")
         self.table.setRowCount(0)
 
@@ -251,7 +260,7 @@ class RasterStatisticsWidget(CollapsibleCard):
         rows: list[dict] = []
         band_count = max(1, layer.bandCount())
         for b in range(1, band_count + 1):
-            stats = provider.bandStatistics(b, QgsRasterBandStats.All, extent, 250000)
+            stats = stats_for(layer, b)
 
             def _num(v) -> str:
                 try:
@@ -263,8 +272,8 @@ class RasterStatisticsWidget(CollapsibleCard):
                 # Very small or very large magnitudes need scientific notation
                 # to stay informative instead of collapsing to 0.000.
                 if fv != 0.0 and (abs(fv) < 1e-3 or abs(fv) >= 1e7):
-                    return f"{fv:.4e}"
-                return f"{fv:.4f}"
+                    return f"{fv:.9g}"
+                return f"{fv:.9g}"
 
             rows.append({
                 "_has_meta": has_meta,

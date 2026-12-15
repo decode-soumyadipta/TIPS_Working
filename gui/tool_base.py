@@ -67,9 +67,9 @@ class RasterCombo(QgsMapLayerComboBox):
         self.setFilters(QgsMapLayerProxyModel.RasterLayer)
         self.setAllowEmptyLayer(allow_empty)
         self._refresh_exceptions()
-        QgsProject.instance().layersAdded.connect(lambda _l: self._refresh_exceptions())
+        QgsProject.instance().layersAdded.connect(self._refresh_exceptions)
 
-    def _refresh_exceptions(self):
+    def _refresh_exceptions(self, *_):
         multi = [l for l in QgsProject.instance().mapLayers().values()
                  if isinstance(l, QgsRasterLayer) and l.bandCount() > 1]
         self.setExceptedLayerList(multi)
@@ -160,6 +160,21 @@ class ToolPage(CollapsibleCard):
 
     def add_row(self, label, widget):
         self.form.addRow(self.caption(label), widget)
+        self._inputs.append(widget)
+        return widget
+
+    def advanced_row(self, label, widget):
+        if not hasattr(self, "_advanced"):
+            toggle = self.secondary_button("Advanced settings", lambda on: self._advanced.setVisible(on))
+            toggle.setCheckable(True)
+            self.form.addRow(toggle)
+            self._advanced = QWidget(self)
+            self._advanced.setVisible(False)
+            self._advanced_form = QFormLayout(self._advanced)
+            self._advanced_form.setContentsMargins(0, 0, 0, 0)
+            self._advanced_form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+            self.form.addRow(self._advanced)
+        self._advanced_form.addRow(self.caption(label), widget)
         self._inputs.append(widget)
         return widget
 

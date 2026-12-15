@@ -172,10 +172,10 @@ def compute_histogram(
         _emit(5.0, "Scanning value range...")
         v_min, v_max = math.inf, -math.inf
         for i, (xo, yo, xs, ys) in enumerate(blocks):
-            arr = rb.ReadAsArray(xo, yo, xs, ys)
+            arr = rio.read_block(ds,xo,yo,xs,ys,band)
             if arr is None:
                 continue
-            valid = _valid_mask(arr, nodata)
+            valid = np.isfinite(arr)
             if valid.any():
                 vals = arr[valid]
                 v_min = min(v_min, float(vals.min()))
@@ -184,7 +184,7 @@ def compute_histogram(
                 _emit(5.0 + 30.0 * i / n_blocks, "Scanning value range...")
         if not math.isfinite(v_min) or not math.isfinite(v_max):
             ds = None
-            raise ValueError("'{}' band {} contains no valid pixels.".format(path.name, band))
+            raise ValueError("'{}' band {} contains no valid pixels.".format(os.path.basename(path), band))
     else:
         v_min, v_max = float(value_range[0]), float(value_range[1])
 
@@ -202,11 +202,11 @@ def compute_histogram(
     sum_v = 0.0
     sum_sq = 0.0
     for i, (xo, yo, xs, ys) in enumerate(blocks):
-        arr = rb.ReadAsArray(xo, yo, xs, ys)
+        arr = rio.read_block(ds,xo,yo,xs,ys,band)
         if arr is None:
             continue
         arr = arr.astype(np.float64, copy=False)
-        valid = _valid_mask(arr, nodata)
+        valid = np.isfinite(arr)
         if not valid.any():
             continue
         vals = arr[valid]
@@ -550,11 +550,11 @@ def classify_raster(
             if is_cancelled and is_cancelled():
                 raise RuntimeError("Classification cancelled by operator.")
 
-            arr = rb.ReadAsArray(xo, yo, xs, ys)
+            arr = rio.read_block(src_ds,xo,yo,xs,ys,band)
             if arr is None:
                 continue
             arr = arr.astype(np.float64, copy=False)
-            valid = _valid_mask(arr, nodata)
+            valid = np.isfinite(arr)
 
             # digitize -> 0..n_classes-1, +1 so 0 stays reserved for NoData.
             codes = (np.digitize(arr, interior, right=False) + 1).astype(np.uint8)
