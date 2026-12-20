@@ -170,6 +170,9 @@ QComboBox {{
     background-color: {inp}; color: #FFFFFF;
     border: 1px solid {bstrong}; border-radius: 2px;
     padding: 4px 7px; min-height: 20px; font-size: {fs}px;
+    /* Plain Qt list popup instead of the macOS native menu: the native one drew
+       white frame lines and could stay stuck open or re-open on the closing click. */
+    combobox-popup: 0;
 }}
 QComboBox:hover, QComboBox:focus {{ border-color: {accent}; }}
 QComboBox:disabled {{ color: {faint}; background-color: {surface}; }}
@@ -180,6 +183,7 @@ QComboBox QAbstractItemView {{
     selection-background-color: {accent_deep}; selection-color: #FFFFFF; outline: 0px;
 }}
 QComboBox QAbstractItemView::item {{ padding: 4px 8px; min-height: 20px; }}
+QComboBox QFrame {{ background-color: {elev}; border: 1px solid {bstrong}; }}
 
 QCheckBox, QRadioButton {{ background: transparent; color: #FFFFFF; spacing: 8px; font-size: {fs}px; }}
 QCheckBox:disabled, QRadioButton:disabled {{ color: {faint}; }}

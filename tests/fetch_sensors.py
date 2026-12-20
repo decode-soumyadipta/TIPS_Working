@@ -25,6 +25,8 @@ def signed(href):
     return j["href"]
 
 def crop(href, tok, out, bb=BB, kelvin_scale=None, desc=None):
+    if os.path.exists(out):
+        return                      # already downloaded
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
         with rasterio.open(signed(href)) as s:
             w = from_bounds(*transform_bounds("EPSG:4326", s.crs, *bb), transform=s.transform).round_offsets().round_lengths()
@@ -50,3 +52,11 @@ it = search("sentinel-2-l2a", datetime="2024-04-20/2024-04-30", query={"eo:cloud
 day = (it["properties"].get("datetime") or it["properties"]["start_datetime"])[:10].replace("-", "")
 for b, n in (("B04", "red"), ("B03", "green"), ("B02", "blue"), ("B08", "nir")):
     crop(it["assets"][b]["href"], t, os.path.join(OUT, "Sentinel2_%s_%s_DN.tif" % (n, day)))
+
+# ── Raw (packed integer) products for the "Product" drop-down of Temperature Conversion ──
+it = search("landsat-c2-l2", datetime="2024-04-27T00:00:00Z/2024-04-27T23:59:59Z", query={"eo:cloud_cover": {"lt": 5}, "platform": {"eq": "landsat-8"}})[0]
+crop(it["assets"]["lwir11"]["href"], "", os.path.join(OUT, "RAW_Landsat_ST_B10_20240427.tif"))
+crop(it["assets"]["qa_pixel"]["href"], "", os.path.join(OUT, "RAW_Landsat_QA_PIXEL_20240427.tif"))
+for it in search("modis-11A1-061", datetime="2024-04-30/2024-04-30")[:1]:
+    for asset, name in (("LST_Day_1km", "RAW_MODIS_LST_Day_1km"), ("QC_Day", "RAW_MODIS_QC_Day")):
+        crop(it["assets"][asset]["href"], "", os.path.join(OUT, name + "_20240430.tif"), bb=(78.0, 17.0, 79.0, 18.0))
