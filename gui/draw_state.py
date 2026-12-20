@@ -9,7 +9,8 @@ One manager per QGIS session; it recognises TIPS tools by their module, so no
 individual tool or button has to opt in.
 """
 from qgis.PyQt.QtCore import QObject, QEvent, Qt
-from qgis.PyQt.QtWidgets import QAbstractButton, QApplication, QLineEdit, QAbstractSpinBox, QComboBox, QDialog, QTextEdit
+from qgis.PyQt.QtGui import QCursor, QKeySequence
+from qgis.PyQt.QtWidgets import QAbstractButton, QApplication, QLineEdit, QAbstractSpinBox, QComboBox, QDialog, QTextEdit, QShortcut
 
 ACTIVE_QSS = ("\n/*tips-draw*/ QAbstractButton { background-color: rgba(6,182,212,0.20); "
               "border: 1px dashed #06b6d4; color: rgba(190,240,250,0.85); }")
@@ -43,13 +44,20 @@ class DrawStateManager(QObject):
         self._button = None
         self._saved_style = ""
         self._tool = None
-        QApplication.instance().installEventFilter(self)
+        # No application-wide Python event filter: it is called for every event
+        # of every object, including ones still being built or torn down, and
+        # crashed QGIS at start-up. A shortcut, enabled only while a TIPS tool
+        # is live, does the same job with no such exposure.
+        self._esc = QShortcut(QKeySequence(Qt.Key_Escape), iface.mainWindow())
+        self._esc.setContext(Qt.ApplicationShortcut)
+        self._esc.setEnabled(False)
+        self._esc.activated.connect(self._on_escape)
         self.canvas.mapToolSet.connect(self._on_tool_set)
 
     def shutdown(self):
         self._clear_button()
         try:
-            QApplication.instance().removeEventFilter(self)
+            self._esc.setEnabled(False)
             self.canvas.mapToolSet.disconnect(self._on_tool_set)
         except Exception:
             pass
@@ -77,25 +85,29 @@ class DrawStateManager(QObject):
     def active_button(self):
         return self._button
 
+    def _starter_button(self):
+        """The button that was just pressed: the one under the pointer, else the focused one."""
+        app = QApplication.instance()
+        w = app.widgetAt(QCursor.pos())
+        while w is not None and not isinstance(w, QAbstractButton):
+            w = w.parentWidget()
+        if w is None and isinstance(app.focusWidget(), QAbstractButton):
+            w = app.focusWidget()
+        return w
+
     def _on_tool_set(self, new, _old=None):
         self._tool = new if is_tips_tool(new) else None
+        self._esc.setEnabled(self._tool is not None)
         if self._tool is None:
             self._clear_button()
-        elif self._last_button is not None:
-            self._mark_button(self._last_button)
+            return
+        b = self._starter_button()
+        if b is not None:
+            self._mark_button(b)
 
-    # ── events ──────────────────────────────────────────────────────────────
-    def eventFilter(self, obj, ev):
-        t = ev.type()
-        if t == QEvent.MouseButtonRelease and isinstance(obj, QAbstractButton) and ev.button() == Qt.LeftButton:
-            self._last_button = obj
-            # A button that starts a tool does so synchronously from its click,
-            # i.e. after this release; _on_tool_set then picks _last_button up.
-        elif t == QEvent.KeyPress and ev.key() == Qt.Key_Escape and self._tool is not None:
-            if self._escape_applies():
-                self.cancel()
-                return True
-        return False
+    def _on_escape(self):
+        if self._tool is not None and self._escape_applies():
+            self.cancel()
 
     def _escape_applies(self):
         app = QApplication.instance()

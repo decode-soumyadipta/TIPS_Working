@@ -29,7 +29,9 @@ class Iface:
         return A()
 mgr = ds.DrawStateManager.install(Iface())
 
-btn = QPushButton("Draw"); btn.show()
+from qgis.PyQt.QtGui import QCursor
+btn = QPushButton("Draw"); btn.show(); app.processEvents()
+QCursor.setPos(btn.mapToGlobal(btn.rect().center()))
 tool = ct.GeometryDrawTool(canvas, "polygon")
 btn.clicked.connect(lambda: canvas.setMapTool(tool))
 QTest.mouseClick(btn, Qt.LeftButton)
@@ -45,7 +47,8 @@ check("tips-draw" not in btn.styleSheet() and not btn.property("tipsDrawing"), "
 
 # profile tool
 ptool = ti.ThermalInspectTool(canvas, lambda: None)
-btn2 = QPushButton("Profile"); btn2.show()
+btn2 = QPushButton("Profile"); btn2.show(); app.processEvents()
+QCursor.setPos(btn2.mapToGlobal(btn2.rect().center()))
 btn2.clicked.connect(lambda: canvas.setMapTool(ptool))
 QTest.mouseClick(btn2, Qt.LeftButton)
 ptool.is_drawing = True; ptool.start_point = QgsPointXY(0, 0)
