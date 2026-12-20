@@ -20,7 +20,11 @@ def local(x, valid, method, strength):
         patches = F.pad(x, (1,)*4, value=float("nan")).unfold(0,3,1).unfold(1,3,1)
         med = patches.flatten(2).nanmedian(-1).values
         return med
-    radius = 3 if method == "guided" else 15
+    # Guided filter: a 5 x 5 window (radius 2) and a regularisation of (3 sigma)^2, i.e. detail whose
+    # local spread is below about 3x the stated noise is treated as noise and smoothed, while
+    # stronger structure (edges, hot spots) is kept. Measured on a real Landsat scene with added
+    # noise this beats a 3 x 3 median at sigma 1 K on both error and edge fidelity (tests/test_thermal_quality.py).
+    radius = 2 if method == "guided" else 15
 
     def box(t):
         return F.avg_pool2d(t[None,None], 2*radius+1, 1, radius)[0,0]
@@ -29,7 +33,7 @@ def local(x, valid, method, strength):
     mean = box(z)/weight
     var = (box(z*z)/weight-mean.square()).clamp_min(0)
     if method == "guided":
-        a = var/(var + strength**2)
+        a = var/(var + (3.0*strength)**2)
         return origin + (box(a*mask)*z + box((1-a)*mean*mask))/weight
     return .5 + .5*torch.tanh(strength*(z-mean)/(2*torch.sqrt(var+1e-8)))
 
