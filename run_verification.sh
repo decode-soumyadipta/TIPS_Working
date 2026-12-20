@@ -112,7 +112,7 @@ echo ""
 # ── The suite ──────────────────────────────────────────────────────────────
 echo "Running pytest..."
 echo "--------------------------------------------------------------"
-"$PY" -m pytest test_hotsat_mwir_pipeline.py -v --tb=short -p no:cacheprovider
+"$PY" -m pytest tests/test_hotsat_mwir_pipeline.py -v --tb=short -p no:cacheprovider
 STATUS=$?
 echo "--------------------------------------------------------------"
 

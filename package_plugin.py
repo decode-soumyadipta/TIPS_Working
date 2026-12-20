@@ -26,14 +26,14 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 #: Directories copied whole (minus the excluded names below).
-DIRS = ["core", "gui", "coregistration", "assets", "resources", "docs"]
+DIRS = ["core", "gui", "coregistration", "assets", "resources", "docs", "tests"]
 
 #: Individual files that must travel.
 FILES = ["__init__.py", "tips_plugin.py", "metadata.txt", "requirements-env.txt",
          "README_FIRST.txt",
          # The standalone mid-wave pipeline and its verification, which run
          # outside QGIS on any machine with the scientific stack.
-         "hotsat_mwir_pipeline.py", "test_hotsat_mwir_pipeline.py",
+         "hotsat_mwir_pipeline.py",
          "run_verification.sh"]
 
 #: The trained super-resolution model. Everything else works without it.

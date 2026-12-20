@@ -78,7 +78,8 @@ def _is_tips_output(path):
         except ImportError:
             from core.path_manager import PathManager
         root = os.path.realpath(PathManager.get_default_output_dir())
-        return os.path.realpath(path).startswith(root + os.sep)
+        a = os.path.normcase(os.path.realpath(path))      # Windows paths are case-insensitive
+        return a.startswith(os.path.normcase(root) + os.sep)
     except Exception:
         return False
 

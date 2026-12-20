@@ -18,6 +18,10 @@ manager appends _1, _2 ... at the end.
 import re
 
 
+#: Longest stem TIPS will produce (keeps <out>/<activity>/<date>/<stem>/<stem>_x.tif under 260).
+MAX_STEM = 90
+
+
 def _clean(s):
     s = re.sub(r"[^A-Za-z0-9.\-]+", "-", str(s)).strip("-.")
     return re.sub(r"-{2,}", "-", s)
@@ -46,7 +50,17 @@ def stem(process, input_name, *params):
     ps = [p for p in ps if p]
     if ps:
         parts.append("-".join(ps))
-    name = str(input_name or "").strip()
+    # Callers normally pass a sanitised name; enforce it here so no caller can
+    # put a character Windows rejects (: * ? " < > | / \\) or a trailing dot into a path.
+    name = re.sub(r"_{2,}", "_", re.sub(r"[^A-Za-z0-9._\-]+", "_", str(input_name or ""))).strip("_.- ")
+    # Windows limits a whole path to 260 characters and TIPS repeats the name as
+    # folder and file, so a long input name is shortened (head ... tail) to keep
+    # the full name within MAX_STEM. Distinct inputs stay distinct through the tail.
+    room = MAX_STEM - len("_".join(parts)) - 1
+    if name and len(name) > max(room, 24):
+        keep = max(room, 24)
+        head = (keep - 1) * 2 // 3
+        name = name[:head] + "~" + name[len(name) - (keep - 1 - head):]
     if name:
         parts.append(name)
     return "_".join(parts)
