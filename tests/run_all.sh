@@ -7,7 +7,7 @@ export QT_QPA_PLATFORM=offscreen
 export PROJ_DATA="$APP/Contents/Resources/qgis/proj" GDAL_DATA="$APP/Contents/Resources/qgis/gdal"
 export PYTHONPATH="$APP/Contents/Resources/python:$PYTHONPATH"
 rc=0
-for t in inventory inventory_gui draw_select tool_switching presets_naming layer_pickers tiled_equivalence profile_inspect draw_escape landsat_real toolkit_rows; do
+for t in inventory inventory_gui draw_select tool_switching presets_naming layer_pickers tiled_equivalence profile_inspect draw_escape landsat_real sensors_real toolkit_rows; do
   echo "== $t"; "$APP/Contents/MacOS/python" "$HERE/test_$t.py" 2>&1 | grep -E "FAIL|OK" || rc=1
 done
 "$ROOT/vendor/env/bin/python" -m pytest -q "$HERE" || rc=1
