@@ -10,6 +10,7 @@ try:
     from .layer_combo import LayerCombo
 except ImportError:
     from gui.layer_combo import LayerCombo
+from .layer_combo import _is_float_type
 from .tool_base import ToolPage, RasterCombo, OutputRow, layer_path
 from .canvas_tools import GeometryDrawTool, CanvasToolSession, to_crs
 from .aoi_overlay import AoiBar, AoiOverlay
@@ -154,7 +155,31 @@ class ThermalPage(ToolPage):
         self.extra = [self.add_row(label,number(val,-1e9,1e9,8)) for label,val in
                       [("K per DN",1),("Offset in K",0),("First valid DN",1),("Last valid DN",65535)]]
         self.method.currentIndexChanged.connect(self.product_changed)
+        self.combo.layerChanged.connect(self.suggest_product)
         self.product_changed()
+        self.suggest_product()
+
+    @staticmethod
+    def _is_decoded(layer):
+        """True for a float raster (already Kelvin / Celsius), False for packed integer DN."""
+        try:
+            return _is_float_type(layer.dataProvider().dataType(1))
+        except Exception:
+            return None
+
+    def suggest_product(self, *_):
+        """Pick the product that fits the chosen raster, so the common mistake cannot happen."""
+        layer = self.combo.currentLayer()
+        decoded = self._is_decoded(layer) if layer is not None else None
+        if decoded is None:
+            return
+        key = self.method.currentData()
+        if decoded and key in ("landsat", "modis", "eco", "packed"):
+            self.method.setCurrentIndex(self.method.findData("kelvin"))
+            self.set_status("This raster is already decoded (floating point), so “Decoded LST · Kelvin” was selected.")
+        elif not decoded and key == "kelvin":
+            self.method.setCurrentIndex(self.method.findData("landsat"))
+            self.set_status("This raster holds packed integer values, so “Landsat C2 L2” was selected. Change it if it is MODIS or ECOSTRESS.")
 
     def product_changed(self):
         key = self.method.currentData()
@@ -285,6 +310,9 @@ class ThermalPage(ToolPage):
         if not layer:
             return self.warn("Select a single-band raster.")
         key = "aoi" if self.mode=="aoi" else self.method.currentData()
+        if self.mode == "open" and key in ("landsat","modis","eco","packed") and self._is_decoded(layer):
+            return self.warn("This raster is already decoded (floating point). Choose “Decoded LST · Kelvin” as the product; "
+                             "Landsat / MODIS / ECOSTRESS products expect the original integer values.")
         try:
             options = dict(input=layer_path(layer),method=key,
                            output=self.out.resolve(self._out_name(layer,key)))

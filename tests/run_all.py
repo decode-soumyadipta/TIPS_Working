@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 QGIS_SCRIPTS = ["inventory", "inventory_gui", "draw_select", "tool_switching", "presets_naming", "layer_pickers",
                 "tiled_equivalence", "profile_inspect", "draw_escape", "landsat_real", "sensors_real",
-                "toolkit_rows", "combo_popup"]
+                "toolkit_rows", "combo_popup", "open_product"]
 
 
 def env_python():
