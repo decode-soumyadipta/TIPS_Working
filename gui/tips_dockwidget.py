@@ -263,6 +263,12 @@ def _tool_icon(attr):
     return tool_icon(attr, size=17, pad_right=9)
 
 
+TOOL_ROW_H = 28          # every tool row
+SECTION_PAD_TOP = 6      # space above a section banner
+SECTION_PAD_BOTTOM = 4   # space between a banner and its first tool
+SECTION_ROW_H = 26 + SECTION_PAD_TOP + SECTION_PAD_BOTTOM
+
+
 class SectionBannerWidget(QFrame):
     """Collapsible purple rectangular banner for navigation section titles."""
 
@@ -538,10 +544,18 @@ class TIPSDockWidget(QgsDockWidget):
         for group, tools in CATALOG:
             gitem = QTreeWidgetItem([group])
             gitem.setFlags(Qt.ItemIsEnabled)
-            gitem.setSizeHint(0, QSize(100, 28))
+            gitem.setSizeHint(0, QSize(100, SECTION_ROW_H))
             self.tree.addTopLevelItem(gitem)
             banner = SectionBannerWidget(group, gitem, self.tree)
-            self.tree.setItemWidget(gitem, 0, banner)
+            # The banner sits in a padded holder so the gap above and below it is the
+            # same for every section, and the first tool under it has the same
+            # breathing room as every other row.
+            holder = QWidget(self.tree)
+            hl_ = QVBoxLayout(holder)
+            hl_.setContentsMargins(0, SECTION_PAD_TOP, 0, SECTION_PAD_BOTTOM)
+            hl_.setSpacing(0)
+            hl_.addWidget(banner)
+            self.tree.setItemWidget(gitem, 0, holder)
 
             sub = menu.addMenu(group.replace("&", "&&"))
             for title, attr in tools:
@@ -549,7 +563,7 @@ class TIPSDockWidget(QgsDockWidget):
                 self._pages[attr] = page
                 self._titles[attr] = title
                 it = QTreeWidgetItem([title])
-                it.setSizeHint(0, QSize(100, 24))
+                it.setSizeHint(0, QSize(100, TOOL_ROW_H))
                 f = it.font(0)
                 f.setPixelSize(theme.FONT_SIZE - 1)
                 it.setFont(0, f)

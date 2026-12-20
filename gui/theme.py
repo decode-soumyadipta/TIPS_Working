@@ -213,7 +213,7 @@ QHeaderView::section {{
 QTableCornerButton::section {{ background-color: {surface}; border: none; }}
 
 QTreeWidget, QTreeView {{ border: none; background: {bg}; outline: 0px; color: #FFFFFF; }}
-QTreeWidget::item, QTreeView::item {{ padding: 4px 3px; border: none; color: #FFFFFF; }}
+QTreeWidget::item, QTreeView::item {{ padding: 0px 3px; border: none; color: #FFFFFF; }}
 QTreeWidget::item:hover, QTreeView::item:hover {{ background: {hover}; }}
 QTreeWidget::item:selected, QTreeView::item:selected {{ background: {soft}; color: #FFFFFF; }}
 QTreeView::branch {{ background: transparent; }}
