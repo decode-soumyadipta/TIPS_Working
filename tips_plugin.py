@@ -106,6 +106,11 @@ class TIPSPlugin:
                     pass
             self.iface.removeRasterToolBarIcon(self.action)
 
+        try:
+            from .gui.draw_state import DrawStateManager
+            DrawStateManager.uninstall()
+        except Exception:
+            pass
         if self.dockwidget:
             if hasattr(self.dockwidget, "cleanup"):
                 self.dockwidget.cleanup()

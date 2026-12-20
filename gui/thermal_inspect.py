@@ -246,14 +246,19 @@ class ThermalInspectDialog(QDialog):
         if not self.map_canvas or not self.map_points:
             return
         self._line = QgsRubberBand(self.map_canvas, QgsWkbTypes.LineGeometry)
-        self._line.setColor(QColor(6, 182, 212, 200)); self._line.setWidth(2.5)
-        for pt in self.map_points:
+        self._line.setColor(QColor(6, 182, 212, 230)); self._line.setWidth(1)
+        # The last vertex must update the band's bounding box. With every vertex
+        # added "silently" the stale bounds clip the line away wherever the
+        # hover marker triggers a repaint, which is how the line used to vanish.
+        for pt in self.map_points[:-1]:
             self._line.addPoint(pt, False)
+        self._line.addPoint(self.map_points[-1], True)
+        self._line.setZValue(1000)
         self._line.show()
         self._marker = QgsVertexMarker(self.map_canvas)
         self._marker.setIconType(QgsVertexMarker.ICON_CIRCLE)
-        self._marker.setColor(QColor("#f43f5e")); self._marker.setIconSize(12)
-        self._marker.setPenWidth(3); self._marker.hide()
+        self._marker.setColor(QColor("#f43f5e")); self._marker.setIconSize(9)
+        self._marker.setPenWidth(2); self._marker.setZValue(500); self._marker.hide()
 
     def _on_hover(self, idx):
         if idx is None:
@@ -269,6 +274,8 @@ class ThermalInspectDialog(QDialog):
             extra = "   ·   x {:.5f}, y {:.5f}".format(pt.x(), pt.y())
             if self._marker is not None:
                 self._marker.setCenter(pt); self._marker.show()
+                if self._line is not None:
+                    self._line.updatePosition()
         self.readout.setText("Distance {:.1f} m   ·   {}{}".format(self.distances[idx], val, extra))
 
     # export

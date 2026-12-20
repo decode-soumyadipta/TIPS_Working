@@ -491,6 +491,8 @@ class TIPSDockWidget(QgsDockWidget):
         self.histogram_widget = HistogramWidget(i)
         self.anomaly_widget = ThermalAnomalyWidget(i)
         self.activity_mask_widget = ActivityMaskWidget(i)
+        from .draw_state import DrawStateManager
+        DrawStateManager.install(i)
         from .thermal_tools import ProfilePage, ThermalPage
         self.profile_widget = ProfilePage(i, self.activity_mask_widget)
         for mode in ("open", "noise", "contrast", "aoi"):

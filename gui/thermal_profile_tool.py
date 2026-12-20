@@ -492,8 +492,10 @@ class ThermalProfileDialog(QDialog):
             self.map_line_rubberband = QgsRubberBand(self.canvas, QgsWkbTypes.LineGeometry)
             self.map_line_rubberband.setColor(QColor(6, 182, 212, 200))  # Vivid Cyan
             self.map_line_rubberband.setWidth(2.5)
-            for pt in self.map_points:
+            for pt in self.map_points[:-1]:
                 self.map_line_rubberband.addPoint(pt, False)
+            self.map_line_rubberband.addPoint(self.map_points[-1], True)   # update bounds
+            self.map_line_rubberband.setZValue(1000)
             self.map_line_rubberband.show()
 
             # Tracking point marker.
@@ -849,6 +851,18 @@ class ThermalProfileMapTool(QgsMapTool):
             self.error_occurred.emit(
                 "Only {} valid pixel(s) fall on this transect. Draw the line across a "
                 "part of the image that has data.".format(int(valid.size)))
+
+    def activate(self):
+        super().activate()
+        self.canvas.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.is_drawing = False
+            self.drag_mode = False
+            self.start_point = None
+            self.rubber_band.reset(QgsWkbTypes.LineGeometry)
+            event.accept()
 
     def deactivate(self):
         if self.rubber_band:

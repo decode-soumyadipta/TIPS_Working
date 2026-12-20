@@ -5,4 +5,4 @@ if ROOT not in sys.path:
 collect_ignore_glob = ["test_*gui*.py", "test_draw_select.py", "test_tool_switching.py",
                        "test_presets_naming.py", "test_layer_pickers.py",
                        "test_tiled_equivalence.py", "test_profile_inspect.py",
-                       "test_drawing_features.py", "test_inventory.py"]
+                       "test_drawing_features.py", "test_inventory.py", "test_draw_escape.py"]
