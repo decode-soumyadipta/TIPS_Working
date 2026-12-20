@@ -55,6 +55,11 @@ class PathManager:
         return PathManager.sanitize_filename(stem(process, input_name, *params))
 
     @staticmethod
+    def drop_words(name, words):
+        from .naming import drop_words
+        return drop_words(name, words)
+
+    @staticmethod
     def num(v, digits=2):
         from .naming import num
         return num(v, digits)

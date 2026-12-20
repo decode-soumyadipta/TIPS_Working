@@ -303,7 +303,9 @@ class ThermalPage(ToolPage):
             return P.stem("Contrast-clahe", stem, "s" + P.num(self.strength.value()))
         if key == "aoi":
             return P.stem("Emissivity", stem, "e" + P.num(self.eps.value(), 3), "w" + P.num(self.wave.value()))
-        return P.stem("Celsius" if self.unit.currentData() == "C" else "Kelvin", stem, key)
+        stem = P.drop_words(stem, ("kelvin", "celsius"))     # the output unit is the first word; the old one is dropped
+        # "kelvin" is the decoded-LST product: naming it again would give Celsius_kelvin_...
+        return P.stem("Celsius" if self.unit.currentData() == "C" else "Kelvin", stem, "" if key == "kelvin" else key)
 
     def run(self):
         layer = self.combo.currentLayer()

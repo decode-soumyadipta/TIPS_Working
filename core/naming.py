@@ -47,7 +47,8 @@ def stem(process, input_name, *params):
     """Build '<Process>_<p1-p2>_<input>'. Empty parameters are skipped."""
     parts = [process_label(process)]
     ps = [_clean(p) for p in params if p not in (None, "")]
-    ps = [p for p in ps if p]
+    # A parameter that only repeats the process word adds nothing ("Celsius_celsius_x").
+    ps = [p for p in ps if p and p.lower() != parts[0].lower()]
     if ps:
         parts.append("-".join(ps))
     # Callers normally pass a sanitised name; enforce it here so no caller can
@@ -72,3 +73,12 @@ def tagged(prefix, tag):
     d, base = os.path.split(str(prefix))
     head, sep, rest = base.partition("_")
     return os.path.join(d, head + "-" + _clean(tag).lower() + sep + rest)
+
+
+def drop_words(name, words):
+    """Remove whole '_'-separated words (case-insensitive) from a name, e.g. the
+    old unit when converting: ('Landsat_ST_Kelvin_2024', ['kelvin']) -> 'Landsat_ST_2024'.
+    Returns the name unchanged if that would leave it empty."""
+    ws = {w.lower() for w in words}
+    kept = [t for t in str(name).split("_") if t and t.lower() not in ws]
+    return "_".join(kept) if kept else str(name)

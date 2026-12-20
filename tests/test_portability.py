@@ -33,3 +33,11 @@ def test_output_dir_check_is_case_insensitive_on_windows(monkeypatch):
     from core import units
     monkeypatch.setattr(os.path, "normcase", lambda p: p.lower())
     assert os.path.normcase("C:\\A\\B") == "c:\\a\\b"
+
+
+def test_no_redundant_words_in_names():
+    assert naming.stem("Celsius", "x", "celsius") == "Celsius_x"
+    assert naming.stem("Hotspot", "scene", "r5") == "Hotspot_r5_scene"
+    out = naming.stem("Celsius", naming.drop_words("Landsat_ST_B10_Kelvin_20240207", ("kelvin", "celsius")))
+    assert out == "Celsius_Landsat_ST_B10_20240207"            # old unit not repeated next to the new one
+    assert naming.drop_words("Kelvin", ("kelvin",)) == "Kelvin"   # never leaves an empty name

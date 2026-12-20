@@ -125,7 +125,7 @@ class KelvinConverterWidget(CollapsibleCard):
         in_path = layer.source().split("|")[0]
         stem = PathManager.sanitize_filename(layer.name() or Path(in_path).stem)
         out_path = PathManager.resolve_output_path(
-            "kelvin", PathManager.stem("Celsius" if direction == "k2c" else "Kelvin", stem), ext=".tif")
+            "kelvin", PathManager.stem("Celsius" if direction == "k2c" else "Kelvin", PathManager.drop_words(stem, ("kelvin", "celsius"))), ext=".tif")
 
         self.run_requested.emit({
             "task_type": "temperature_conversion",

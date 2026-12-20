@@ -118,8 +118,26 @@ def _pick_preview(folder: str, stem: str) -> Optional[str]:
     return os.path.join(folder, best) if best else None
 
 
+#: Thumbnail files carry this suffix; older (grey) ones lack it and are rebuilt on load.
+THUMB_SUFFIX = "_r.png"
+_VIBGYOR = [(0.00, (75, 0, 130)), (0.17, (0, 0, 255)), (0.33, (0, 160, 255)), (0.50, (0, 200, 60)),
+            (0.67, (255, 235, 0)), (0.83, (255, 130, 0)), (1.00, (220, 0, 0))]
+
+
+def _rainbow(t):
+    """Maps values in 0..1 to a violet -> blue -> green -> yellow -> orange -> red ramp (uint8 RGB)."""
+    import numpy as np
+    xs = [a for a, _ in _VIBGYOR]
+    return np.stack([np.interp(t, xs, [c[i] for _, c in _VIBGYOR]) for i in range(3)], axis=-1).astype("uint8")
+
+
 def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
-    """Writes a stretched 8-bit preview of a raster. Returns False if it cannot."""
+    """Writes an 8-bit preview of a raster. Returns False if it cannot.
+
+    Single-band rasters (thermal) are shown in a rainbow ramp so differences are
+    easy to see in the list. This is only the picture in the list: the raster
+    itself is always loaded with its original values and styling.
+    """
     try:
         import numpy as np
         import rasterio
@@ -140,9 +158,14 @@ def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
             if hi <= lo:
                 hi = lo + 1
             chans.append(np.nan_to_num((data - lo) / (hi - lo), nan=0.0).clip(0, 1) * 255)
-        img = np.stack(chans, axis=-1).astype("uint8")
+        if len(chans) == 1:
+            t = chans[0] / 255.0
+            img = _rainbow(t)
+            img[~np.isfinite(arr[0].filled(np.nan))] = (24, 26, 32)      # no-data stays dark
+        else:
+            img = np.stack(chans, axis=-1).astype("uint8")
         os.makedirs(os.path.dirname(out_png), exist_ok=True)
-        Image.fromarray(img[..., 0] if img.shape[-1] == 1 else img).save(out_png)
+        Image.fromarray(img).save(out_png)
         return True
     except Exception as exc:
         logger.warning("Thumbnail failed for %s: %s", path, exc)
@@ -223,10 +246,8 @@ def describe_scene(path: str, thumb_dir: str) -> Dict[str, Any]:
     rec.setdefault("day_night", "Unknown")
     if rec.get("utc") and not rec.get("local"):
         _add_local_time(rec)
-    preview = _pick_preview(folder, stem)
-    if not preview:
-        out = os.path.join(thumb_dir, rec["id"] + ".png")
-        preview = out if (os.path.exists(out) or _make_thumbnail(path, out)) else None
+    out = os.path.join(thumb_dir, rec["id"] + THUMB_SUFFIX)
+    preview = out if (os.path.exists(out) or _make_thumbnail(path, out)) else _pick_preview(folder, stem)
     rec["thumbnail"] = preview
     return rec
 
@@ -267,6 +288,26 @@ class Inventory:
             except OSError:
                 pass
             self.records = {}
+            return
+        self._refresh_thumbnails()
+
+    def _refresh_thumbnails(self) -> None:
+        """Rebuild thumbnails made by older versions (grey) in the current style."""
+        changed = False
+        for rec in self.records.values():
+            if str(rec.get("thumbnail") or "").endswith(THUMB_SUFFIX) and os.path.exists(rec["thumbnail"]):
+                continue
+            if not os.path.exists(rec.get("path", "")):
+                continue
+            out = os.path.join(self.thumb_dir, rec["id"] + THUMB_SUFFIX)
+            if os.path.exists(out) or _make_thumbnail(rec["path"], out):
+                rec["thumbnail"] = out
+                changed = True
+        if changed:
+            try:
+                self.save()
+            except OSError:
+                pass
 
     def save(self) -> None:
         folder = os.path.dirname(self.index_path)
