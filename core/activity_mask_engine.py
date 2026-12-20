@@ -196,6 +196,11 @@ def run_activity_mask_extraction(
     Full pipeline to extract activity mask and optional vector polygons.
     Supports interactive ROI bounding box cropping to process only within user-defined areas.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(input_path, "activity", "Activity Mask")
     if not os.path.isfile(input_path):
         raise FileNotFoundError(f"Input thermal image not found: {input_path}")
 

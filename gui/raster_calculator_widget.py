@@ -419,7 +419,7 @@ class RasterCalculatorWidget(ToolPage):
         ref = self.combo_ref.currentData() or refs[0]
         if ref not in rasters:
             ref = refs[0]
-        name = PathManager.sanitize_filename("CALC_" + "".join(refs))
+        name = PathManager.stem("Calc", dict(self.slots)[ref].currentLayer().name(), "".join(refs))
         out_path = self.out.resolve(name)
         style_letter = self._style_source(expr, refs)
         style_layer = None

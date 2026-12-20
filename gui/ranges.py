@@ -11,6 +11,12 @@ except ImportError:
     from core import raster_io as rio
 
 
+try:
+    from .qgis_compat import renderer_band
+except (ImportError, ValueError):
+    from gui.qgis_compat import renderer_band
+
+
 @lru_cache(maxsize=48)
 def _scan(path, band, stamp):
     ds = rio.gdal.Open(path)
@@ -45,9 +51,9 @@ def stats_for(layer, band=1):
 def fit_legend(layer, limits=None, invert=False):
     r = layer.renderer()
     if isinstance(r, QgsSingleBandGrayRenderer):
-        band = r.grayBand()
+        band = renderer_band(r)
     elif isinstance(r, QgsSingleBandPseudoColorRenderer) and r.shader():
-        band = r.band()
+        band = renderer_band(r)
         fn = r.shader().rasterShaderFunction()
         if not isinstance(fn, QgsColorRampShader) or fn.colorRampType() != QgsColorRampShader.Interpolated:
             return

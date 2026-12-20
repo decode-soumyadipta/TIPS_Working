@@ -29,6 +29,7 @@ from qgis.gui import QgsMapLayerComboBox
 
 try:
     from .tool_base import ToolPage, RasterCombo, OutputRow, layer_path
+    from .aoi_overlay import AoiBar, AoiOverlay
     from .canvas_tools import CanvasToolSession, GeometryDrawTool, to_crs
     from .plot_widget import PlotWidget
     from . import theme
@@ -38,6 +39,7 @@ try:
     from ..core.path_manager import PathManager
 except (ImportError, ValueError):
     from gui.tool_base import ToolPage, RasterCombo, OutputRow, layer_path
+    from gui.aoi_overlay import AoiBar, AoiOverlay
     from gui.canvas_tools import CanvasToolSession, GeometryDrawTool, to_crs
     from gui.plot_widget import PlotWidget
     from gui import theme
@@ -45,6 +47,12 @@ except (ImportError, ValueError):
     from core import diurnal_engine as de
     from core.metadata_reader import read_acquisition_info
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 UNIQUE_COLORS = [
@@ -85,6 +93,11 @@ def _acq_time(path):
 # Zonal Statistics
 # ─────────────────────────────────────────────────────────────────────────────
 
+try:
+    from .layer_combo import add_unusable_rasters, checked_ids
+except ImportError:
+    from gui.layer_combo import add_unusable_rasters, checked_ids
+
 class ZonalStatsWidget(ToolPage):
     TITLE = "Zonal Statistics"
 
@@ -92,9 +105,11 @@ class ZonalStatsWidget(ToolPage):
         super().__init__(iface, parent)
         self.session = CanvasToolSession(iface)
         self._zones = []   # dicts: id, name, wkt, crs_wkt
+        self.overlay = AoiOverlay(iface.mapCanvas())
+        self.session.on_external_stop = lambda: self.btn_draw_zone.setChecked(False)
 
         self.combo_zone_layer = QgsMapLayerComboBox(self)
-        self.combo_zone_layer.setFilters(QgsMapLayerProxyModel.PolygonLayer)
+        set_layer_filters(self.combo_zone_layer, "PolygonLayer")
         self.combo_zone_layer.setAllowEmptyLayer(True)
         self.combo_zone_layer.setLayer(None)
         self.add_row("Zones from layer", self.combo_zone_layer)
@@ -113,6 +128,8 @@ class ZonalStatsWidget(ToolPage):
         self.list_zones = QListWidget(self)
         self.list_zones.setMinimumHeight(70)
         self.add_row("Zones", self.list_zones)
+        self.aoi_bar = AoiBar(self.overlay, self._clear_zones, "Show zones on map", self)
+        self.add_widget(self.aoi_bar)
         self.add_widget(self.secondary_button("Clear zones", self._clear_zones, "trash"))
 
         self.list_rasters = QListWidget(self)
@@ -156,6 +173,18 @@ class ZonalStatsWidget(ToolPage):
         it = QListWidgetItem("{}  ({})".format(name, z["id"]))
         it.setData(Qt.UserRole, z["id"])
         self.list_zones.addItem(it)
+        self._sync_overlay()
+
+    def _sync_overlay(self):
+        from qgis.core import QgsCoordinateReferenceSystem, QgsGeometry
+        items = []
+        for z in self._zones:
+            crs = QgsCoordinateReferenceSystem()
+            crs.createFromWkt(z["crs_wkt"])
+            items.append((QgsGeometry.fromWkt(z["wkt"]), crs))
+        self.overlay.set_areas(items)
+        if hasattr(self, "aoi_bar"):
+            self.aoi_bar.refresh()
 
     def _load_from_layer(self):
         layer = self.combo_zone_layer.currentLayer()
@@ -200,12 +229,12 @@ class ZonalStatsWidget(ToolPage):
     def _clear_zones(self):
         self._zones = []
         self.list_zones.clear()
+        self._sync_overlay()
 
     # ── Rasters ─────────────────────────────────────────────────────────────
 
     def _refresh_rasters(self, *_):
-        checked = {self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
-                   if self.list_rasters.item(i).checkState() == Qt.Checked}
+        checked = set(checked_ids(self.list_rasters))
         self.list_rasters.clear()
         items = []
         for lyr in QgsProject.instance().mapLayers().values():
@@ -219,10 +248,13 @@ class ZonalStatsWidget(ToolPage):
             it.setData(Qt.UserRole, lid)
             it.setCheckState(Qt.Checked if lid in checked else Qt.Unchecked)
             self.list_rasters.addItem(it)
+        add_unusable_rasters(self.list_rasters)
 
     def _check_all(self, on):
         for i in range(self.list_rasters.count()):
-            self.list_rasters.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+            it = self.list_rasters.item(i)
+            if it.flags() & Qt.ItemIsEnabled:
+                it.setCheckState(Qt.Checked if on else Qt.Unchecked)
 
     # ── Run ─────────────────────────────────────────────────────────────────
 
@@ -242,7 +274,7 @@ class ZonalStatsWidget(ToolPage):
             entries.append({"path": layer_path(r), "label": r.name(), "time": dt.isoformat() if dt else None})
         entries.sort(key=lambda e: e["time"] or "9999")
 
-        out_path = self.out.resolve(PathManager.sanitize_filename("ZONAL_" + "_".join(z["name"] for z in self._zones[:2])))
+        out_path = self.out.resolve(PathManager.stem("Zonal", "-".join(z["name"] for z in self._zones[:2]), "n{}".format(len(entries))))
 
         def done(res):
             self._build_output(res, out_path)
@@ -330,8 +362,7 @@ class DiurnalContrastWidget(ToolPage):
         QgsProject.instance().layersRemoved.connect(self._refresh)
 
     def _refresh(self, *_):
-        checked = {self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
-                   if self.list_rasters.item(i).checkState() == Qt.Checked}
+        checked = set(checked_ids(self.list_rasters))
         self.list_rasters.clear()
         items = []
         for lyr in QgsProject.instance().mapLayers().values():
@@ -345,10 +376,13 @@ class DiurnalContrastWidget(ToolPage):
             it.setData(Qt.UserRole, lid)
             it.setCheckState(Qt.Checked if lid in checked else Qt.Unchecked)
             self.list_rasters.addItem(it)
+        add_unusable_rasters(self.list_rasters)
 
     def _check_all(self, on):
         for i in range(self.list_rasters.count()):
-            self.list_rasters.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+            it = self.list_rasters.item(i)
+            if it.flags() & Qt.ItemIsEnabled:
+                it.setCheckState(Qt.Checked if on else Qt.Unchecked)
 
     def _run(self):
         ids = [self.list_rasters.item(i).data(Qt.UserRole) for i in range(self.list_rasters.count())
@@ -366,7 +400,7 @@ class DiurnalContrastWidget(ToolPage):
                 msg += " Excluded: " + "; ".join("{}: {}".format(os.path.basename(p), r) for p, r in groups["excluded"][:3])
             return self.warn(msg)
 
-        prefix = os.path.splitext(self.out.resolve(PathManager.sanitize_filename("DIURNAL_" + rasters[0].name())))[0]
+        prefix = self.out.resolve_prefix(PathManager.stem("Diurnal", rasters[0].name()), ["@day", "@night", "@contrast"])
 
         def done(res):
             o = res["outputs"]

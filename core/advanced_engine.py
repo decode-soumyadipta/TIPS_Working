@@ -40,11 +40,24 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 try:
+    from .naming import tagged as _tagged
+except ImportError:
+    from core.naming import tagged as _tagged
+
+
+try:
     from . import raster_io as rio
     from .gpu_utils import gpu_horn_gradient, gpu_disk_convolve, gpu_getis_ord_convolve
 except (ImportError, ValueError):
     from core import raster_io as rio
     from core.gpu_utils import gpu_horn_gradient, gpu_disk_convolve, gpu_getis_ord_convolve
+
+try:
+    from . import resources as _res
+    from . import tiled_engine as _tiled
+except (ImportError, ValueError):
+    from core import resources as _res
+    from core import tiled_engine as _tiled
 
 try:
     from scipy import ndimage
@@ -81,7 +94,7 @@ def _bh_threshold(p: np.ndarray, alpha: float) -> float:
 
 def hotspot_gi_star(input_path: str, out_prefix: str, radius_px: int = 5, fdr: bool = True,
                     background_radius_px: int = 0, empirical_null: bool = True,
-                    progress_callback=None, is_cancelled=None) -> Dict[str, Any]:
+                    progress_callback=None, is_cancelled=None, _force_tiles: int = 0) -> Dict[str, Any]:
     """Getis-Ord Gi* hot spot analysis.
 
     Args:
@@ -103,6 +116,12 @@ def hotspot_gi_star(input_path: str, out_prefix: str, radius_px: int = 5, fdr: b
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)
+
+    if _res.fits_in_memory(input_path, "hotspot") is False or _force_tiles:
+        _emit(1, "Large scene: processing in tiles...")
+        return _tiled.hotspot_tiled(input_path, out_prefix, radius_px, fdr, background_radius_px,
+                                    empirical_null, progress_callback, is_cancelled,
+                                    **({"tile": _force_tiles} if _force_tiles else {}))
 
     x, ri = rio.read_float(input_path)
     if background_radius_px and background_radius_px > 0:
@@ -165,11 +184,11 @@ def hotspot_gi_star(input_path: str, out_prefix: str, radius_px: int = 5, fdr: b
         bins[sig & (z_test < 0)] = -conf
     bins[np.isnan(z)] = np.nan
 
-    out_z = rio.write_array(ri, out_prefix + "_GiZ.tif", z, "Float32", float("nan"), "Gi* z-score")
-    out_p = rio.write_array(ri, out_prefix + "_GiP.tif", p, "Float32", float("nan"), "Gi* p-value")
+    out_z = rio.write_array(ri, _tagged(out_prefix, "z") + ".tif", z, "Float32", float("nan"), "Gi* z-score")
+    out_p = rio.write_array(ri, _tagged(out_prefix, "p") + ".tif", p, "Float32", float("nan"), "Gi* p-value")
     # Bins stored with an offset (+4) so every class is a positive Byte code.
     coded = np.where(np.isnan(bins), 0, bins + 4)
-    out_bin = rio.write_array(ri, out_prefix + "_GiBin.tif", coded, "Byte", 0, "Gi* confidence bin")
+    out_bin = rio.write_array(ri, _tagged(out_prefix, "class") + ".tif", coded, "Byte", 0, "Gi* confidence bin")
     names = ["", "Cold spot 99%", "Cold spot 95%", "Cold spot 90%", "Not significant",
              "Hot spot 90%", "Hot spot 95%", "Hot spot 99%"]
     colors = {1: (69, 117, 181), 2: (132, 158, 194), 3: (192, 204, 190), 4: (200, 200, 200),
@@ -197,6 +216,11 @@ def temporal_trend(raster_paths: List[str], times_days: List[float], out_prefix:
         times_days: Acquisition time of each raster in days (any origin).
         per: ``"year"`` or ``"day"`` for the slope unit.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(raster_paths[0], "trend", "Temporal Trend", factor=max(1.0, len(raster_paths) / 3.0))
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)
@@ -247,10 +271,10 @@ def temporal_trend(raster_paths: List[str], times_days: List[float], out_prefix:
     sig = np.where(np.isnan(p_out), 0, np.where(p_out <= alpha, np.where(slope_out > 0, 3, 1), 2))
     unit = "deg per {}".format(per)
     outs = {
-        "slope": rio.write_array(ref, out_prefix + "_TrendSlope.tif", slope_out, "Float32", float("nan"),
+        "slope": rio.write_array(ref, _tagged(out_prefix, "slope") + ".tif", slope_out, "Float32", float("nan"),
                                  "Theil-Sen slope ({})".format(unit)),
-        "p": rio.write_array(ref, out_prefix + "_TrendP.tif", p_out, "Float32", float("nan"), "Mann-Kendall p"),
-        "class": rio.write_array(ref, out_prefix + "_TrendClass.tif", sig, "Byte", 0, "Trend class"),
+        "p": rio.write_array(ref, _tagged(out_prefix, "p") + ".tif", p_out, "Float32", float("nan"), "Mann-Kendall p"),
+        "class": rio.write_array(ref, _tagged(out_prefix, "class") + ".tif", sig, "Byte", 0, "Trend class"),
     }
     rio.set_categories(outs["class"], ["", "Significant cooling", "No significant trend", "Significant warming"],
                        {1: (69, 117, 181), 2: (190, 190, 190), 3: (214, 47, 39)})
@@ -265,6 +289,11 @@ def temporal_trend(raster_paths: List[str], times_days: List[float], out_prefix:
 
 def change_detection(before_path: str, after_path: str, out_prefix: str, z_threshold: float = 2.5,
                      min_area_px: int = 4, progress_callback=None, is_cancelled=None) -> Dict[str, Any]:
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(before_path, "change", "Change Detection")
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)
@@ -299,10 +328,10 @@ def change_detection(before_path: str, after_path: str, out_prefix: str, z_thres
                 cls[small[lab]] = 2
     _emit(80, "Writing change products...")
     outs = {
-        "difference": rio.write_array(ri, out_prefix + "_Difference.tif", d, "Float32", float("nan"),
+        "difference": rio.write_array(ri, _tagged(out_prefix, "diff") + ".tif", d, "Float32", float("nan"),
                                       "After minus before"),
-        "z": rio.write_array(ri, out_prefix + "_ChangeZ.tif", z, "Float32", float("nan"), "Robust change z-score"),
-        "class": rio.write_array(ri, out_prefix + "_ChangeClass.tif", cls, "Byte", 0, "Change class"),
+        "z": rio.write_array(ri, _tagged(out_prefix, "z") + ".tif", z, "Float32", float("nan"), "Robust change z-score"),
+        "class": rio.write_array(ri, _tagged(out_prefix, "class") + ".tif", cls, "Byte", 0, "Change class"),
     }
     rio.set_categories(outs["class"], ["", "Significant cooling", "No significant change", "Significant warming"],
                        {1: (69, 117, 181), 2: (190, 190, 190), 3: (214, 47, 39)})
@@ -316,10 +345,15 @@ def change_detection(before_path: str, after_path: str, out_prefix: str, z_thres
 # ─────────────────────────────────────────────────────────────────────────────
 
 def thermal_gradient(input_path: str, out_prefix: str, contrast_radius_px: int = 7,
-                     progress_callback=None, is_cancelled=None) -> Dict[str, Any]:
+                     progress_callback=None, is_cancelled=None, _force_tiles: int = 0) -> Dict[str, Any]:
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)
+
+    if _res.fits_in_memory(input_path, "gradient") is False or _force_tiles:
+        _emit(1, "Large scene: processing in tiles...")
+        return _tiled.gradient_tiled(input_path, out_prefix, contrast_radius_px, progress_callback,
+                                     is_cancelled, **({"tile": _force_tiles} if _force_tiles else {}))
 
     t, ri = rio.read_float(input_path)
     cx, cy = rio.cell_size_metres(ri)
@@ -355,11 +389,11 @@ def thermal_gradient(input_path: str, out_prefix: str, contrast_radius_px: int =
         local[~valid] = np.nan
 
     outs = {
-        "magnitude": rio.write_array(ri, out_prefix + "_GradientMag.tif", mag, "Float32", float("nan"),
+        "magnitude": rio.write_array(ri, _tagged(out_prefix, "mag") + ".tif", mag, "Float32", float("nan"),
                                      "Thermal gradient (deg per m)"),
-        "direction": rio.write_array(ri, out_prefix + "_GradientDir.tif", direction, "Float32", float("nan"),
+        "direction": rio.write_array(ri, _tagged(out_prefix, "dir") + ".tif", direction, "Float32", float("nan"),
                                      "Warming direction (deg from north)"),
-        "contrast": rio.write_array(ri, out_prefix + "_LocalContrast.tif", local, "Float32", float("nan"),
+        "contrast": rio.write_array(ri, _tagged(out_prefix, "contrast") + ".tif", local, "Float32", float("nan"),
                                     "Local contrast T - focal mean"),
     }
     _emit(100, "Gradient analysis complete.")

@@ -20,6 +20,10 @@ from qgis.PyQt.QtWidgets import (
 
 
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from qgis.core import QgsRasterLayer, QgsMapLayerProxyModel
 
 try:
@@ -36,6 +40,12 @@ except (ImportError, ValueError):
     from gui.icons import get_icon
     from core.timeseries_engine import extract_acquisition_date, discover_timeseries_rasters
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class TimeSeriesWidget(CollapsibleCard):
@@ -74,8 +84,8 @@ class TimeSeriesWidget(CollapsibleCard):
         lbl_base.setStyleSheet("font-size: 11px; font-weight: normal; color: #FFFFFF;  background: transparent;")
         layout.addWidget(lbl_base)
 
-        self.combo_base_layer = QgsMapLayerComboBox(self)
-        self.combo_base_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_base_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_base_layer, "RasterLayer")
         layout.addWidget(self.combo_base_layer)
 
         # ── 3. Options Checkbox ──

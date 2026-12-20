@@ -764,6 +764,11 @@ def vectorize_raster(
     A thin wrapper over :func:`mask_polygons` plus :func:`write_layer`, so the
     geometry it produces is identical to what the mask editor rebuilds.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(raster_path, "vectorize", "Vectorize Raster")
     built = mask_polygons(
         raster_path, mode=mode, band=band, threshold=threshold, ranges=ranges,
         min_area_pixels=min_area_pixels, simplify_tolerance=simplify_tolerance,

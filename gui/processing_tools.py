@@ -18,6 +18,7 @@ from qgis.gui import QgsMapLayerComboBox, QgsRubberBand
 
 try:
     from .tool_base import ToolPage, RasterCombo, OutputRow, VECTOR_FORMATS, layer_path
+    from .aoi_overlay import AoiBar, AoiOverlay
     from .canvas_tools import CanvasToolSession, GeometryDrawTool, to_crs, ACCENT
     from . import theme
     from ..core import aggregate_engine as agg
@@ -25,11 +26,18 @@ try:
     from ..core.path_manager import PathManager
 except (ImportError, ValueError):
     from gui.tool_base import ToolPage, RasterCombo, OutputRow, VECTOR_FORMATS, layer_path
+    from gui.aoi_overlay import AoiBar, AoiOverlay
     from gui.canvas_tools import CanvasToolSession, GeometryDrawTool, to_crs, ACCENT
     from gui import theme
     from core import aggregate_engine as agg
     from core import extraction_engine as ex
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 def _hrow(parent, *widgets, stretch_index=0):
@@ -101,7 +109,7 @@ class AggregateWidget(ToolPage):
         if layer is None:
             return self.warn("Select a raster.")
         stat = self.combo_stat.currentData()
-        name = PathManager.sanitize_filename("AGG_{}_{}_{}x".format(layer.name(), stat.upper(), self.spin_factor.value()))
+        name = PathManager.stem("Aggregate", layer.name(), stat, "f{}".format(self.spin_factor.value()))
         out = self.out.resolve(name)
         keep_style = stat in ("mean", "median", "min", "max", "majority", "minority", "centre")
 
@@ -129,7 +137,7 @@ class ExtractByMaskWidget(ToolPage):
         self.session = CanvasToolSession(iface)
         self._geom = None
         self._geom_crs = None
-        self._preview = None
+        self.overlay = AoiOverlay(iface.mapCanvas())
 
         self.combo = self.add_row("Raster", RasterCombo(self))
 
@@ -174,7 +182,7 @@ class ExtractByMaskWidget(ToolPage):
         self.form.addRow(self.caption(""), self.file_row)
 
         self.combo_vec = QgsMapLayerComboBox(self)
-        self.combo_vec.setFilters(QgsMapLayerProxyModel.PolygonLayer)
+        set_layer_filters(self.combo_vec, "PolygonLayer")
         self.form.addRow(self.caption(""), self.combo_vec)
 
         self.chk_crop = QCheckBox("Crop extent to mask", self)
@@ -186,6 +194,8 @@ class ExtractByMaskWidget(ToolPage):
         self.out = OutputRow("extract", parent=self)
         self.add_row("File", self.out)
         self.add_run_button("Extract", self._run)
+        self.aoi_bar = AoiBar(self.overlay, self._clear_geom, "Show mask on map", self)
+        self.add_widget(self.aoi_bar)
         self.src_group.buttonClicked.connect(lambda _b: self._sync_source())
         self._sync_source()
 
@@ -194,6 +204,7 @@ class ExtractByMaskWidget(ToolPage):
         self.draw_row.setVisible(mode == 0)
         self.file_row.setVisible(mode == 1)
         self.combo_vec.setVisible(mode == 2)
+        self.aoi_bar.setVisible(mode == 0)
 
     def _draw(self, mode):
         tool = GeometryDrawTool(self.iface.mapCanvas(), mode)
@@ -209,21 +220,13 @@ class ExtractByMaskWidget(ToolPage):
         self.set_status("Mask ready ({} vertices).".format(len(list(geom.vertices())) if hasattr(geom, "vertices") else "?"))
 
     def _show_preview(self):
-        canvas = self.iface.mapCanvas()
-        if self._preview is None:
-            self._preview = QgsRubberBand(canvas, QgsWkbTypes.PolygonGeometry)
-            self._preview.setStrokeColor(ACCENT)
-            fill = ACCENT.__class__(ACCENT)
-            fill.setAlpha(35)
-            self._preview.setFillColor(fill)
-            self._preview.setWidth(2)
-        g = to_crs(self._geom, self._geom_crs, canvas.mapSettings().destinationCrs())
-        self._preview.setToGeometry(g, None)
+        self.overlay.set_areas([(self._geom, self._geom_crs)])
+        self.aoi_bar.refresh()
 
     def _clear_geom(self):
         self._geom = None
-        if self._preview is not None:
-            self._preview.reset(QgsWkbTypes.PolygonGeometry)
+        self.overlay.clear()
+        self.aoi_bar.refresh()
         self.set_status("")
 
     def _browse(self):
@@ -278,12 +281,10 @@ class ExtractByMaskWidget(ToolPage):
             union = QgsGeometry.unaryUnion(geoms)
             kwargs["mask_wkt"] = union.asWkt(12)
             kwargs["mask_crs_wkt"] = vl.crs().toWkt()
-        kwargs["output_path"] = self.out.resolve(PathManager.sanitize_filename("MASKED_" + layer.name()))
+        kwargs["output_path"] = self.out.resolve(PathManager.stem("Clip", layer.name()))
 
         def done(res):
             self.loader.add_raster(res["output_path"], same_style_as=layer, zoom=True)
-            if self._preview is not None:
-                self._preview.reset(QgsWkbTypes.PolygonGeometry)
             self.set_status("{:,} pixels extracted ({} x {}).".format(res["valid_pixels"], *res["size"]))
 
         self.submit("Extract by Mask", ex.extract_by_mask, kwargs, done)
@@ -348,7 +349,7 @@ class RasterToPointWidget(ToolPage):
         layer = self.combo.currentLayer()
         if layer is None:
             return self.warn("Select a raster.")
-        out = self.out.resolve(PathManager.sanitize_filename("POINTS_" + layer.name()))
+        out = self.out.resolve(PathManager.stem("Points", layer.name(), "n{}".format(self.spin_step.value()) if self.spin_step.value() > 1 else ""))
 
         def done(res):
             if self.chk_load.isChecked() and not out.lower().endswith(".csv"):

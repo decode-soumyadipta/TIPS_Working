@@ -20,6 +20,10 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from qgis.core import QgsRasterLayer, QgsProject, QgsMapLayerProxyModel
 
 try:
@@ -30,6 +34,12 @@ except (ImportError, ValueError):
     from gui.collapsible_card import CollapsibleCard
     from gui.styles import PRIMARY_BUTTON_STYLE, SECONDARY_BUTTON_STYLE
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class CoregistrationWidget(CollapsibleCard):
@@ -55,8 +65,8 @@ class CoregistrationWidget(CollapsibleCard):
         lbl_eo.setStyleSheet("font-size: 13px; font-weight: normal; color: #FFFFFF; background: transparent;")
         layout.addWidget(lbl_eo)
 
-        self.combo_eo_layer = QgsMapLayerComboBox(self)
-        self.combo_eo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_eo_layer = LayerCombo(self, role="eo")
+        set_layer_filters(self.combo_eo_layer, "RasterLayer")
         layout.addWidget(self.combo_eo_layer)
 
         # ── 2. Thermal Target Layer ─────────────────────────────────────────
@@ -64,8 +74,8 @@ class CoregistrationWidget(CollapsibleCard):
         lbl_th.setStyleSheet("font-size: 13px; font-weight: normal; color: #FFFFFF; background: transparent;")
         layout.addWidget(lbl_th)
 
-        self.combo_th_layer = QgsMapLayerComboBox(self)
-        self.combo_th_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_th_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_th_layer, "RasterLayer")
         layout.addWidget(self.combo_th_layer)
 
         # ── 3. Parameters ──────────────────────────────────────────────────

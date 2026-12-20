@@ -62,6 +62,12 @@ except (ImportError, ValueError):
 
 # Column order. Acquisition context first, because it is what determines whether
 # two scenes are even comparable, then geometry, then radiometry.
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 COLUMNS = [
     "Layer",
     "Acquisition Date",
@@ -116,7 +122,7 @@ class RasterStatisticsWidget(CollapsibleCard):
         layout.addLayout(scope_row)
 
         self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        set_layer_filters(self.combo_layer, "RasterLayer")
         self.combo_layer.layerChanged.connect(self._refresh)
         layout.addWidget(self.combo_layer)
 

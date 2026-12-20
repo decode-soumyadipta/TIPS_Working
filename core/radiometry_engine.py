@@ -766,6 +766,11 @@ def run_conversion(input_path: str, output_path: str, pathway: str,
     from. Values are computed in double precision and written as float32 with
     NoData preserved as NaN.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(input_path, "radiometry", "Radiometric Conversion")
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)

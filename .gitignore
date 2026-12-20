@@ -6,3 +6,7 @@
 __pycache__/
 dist/
 vendor/
+.DS_Store
+.env
+*.env
+out_co/

@@ -236,6 +236,101 @@ class ClickTool(QgsMapTool):
             self.clicked.emit(self.toMapCoordinates(e.pos()), self.canvas.mapSettings().destinationCrs())
 
 
+class SelectMoveTool(QgsMapTool):
+    """Click a drawing to select it; drag it to move it; Delete removes it.
+
+    The tool knows nothing about layers. A ``host`` supplies the three things it
+    needs, all in canvas CRS: ``hit(point, tolerance) -> key | None``,
+    ``preview_geometry(key, dx, dy) -> QgsGeometry`` for the live ghost while
+    dragging, and ``move(key, dx, dy)`` which commits the move.
+
+    Signals:
+        selected(object)   key of the clicked drawing, or None for empty map
+        delete_requested() the Delete / Backspace key was pressed
+    """
+
+    selected = pyqtSignal(object)
+    delete_requested = pyqtSignal()
+
+    CLICK_PIXELS = 9
+    DRAG_PIXELS = 4
+
+    def __init__(self, canvas, host):
+        super().__init__(canvas)
+        self.canvas = canvas
+        self.host = host
+        self.setCursor(QCursor(Qt.ArrowCursor))
+        self._key = None
+        self._press = None        # canvas point where the drag started
+        self._press_px = None
+        self._dragging = False
+        self._ghost = None
+
+    def _clear_ghost(self):
+        if self._ghost is not None:
+            self.canvas.scene().removeItem(self._ghost)
+            self._ghost = None
+
+    def _tolerance(self):
+        return self.CLICK_PIXELS * self.canvas.mapUnitsPerPixel()
+
+    def canvasPressEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        pt = self.toMapCoordinates(e.pos())
+        key = self.host.hit(pt, self._tolerance())
+        self.selected.emit(key)
+        self._key = key
+        self._press, self._press_px, self._dragging = pt, e.pos(), False
+        if key is not None:
+            self.setCursor(QCursor(Qt.ClosedHandCursor))
+
+    def canvasMoveEvent(self, e):
+        if self._key is None or self._press is None:
+            hover = self.host.hit(self.toMapCoordinates(e.pos()), self._tolerance())
+            self.setCursor(QCursor(Qt.OpenHandCursor if hover is not None else Qt.ArrowCursor))
+            return
+        if not self._dragging and (e.pos() - self._press_px).manhattanLength() >= self.DRAG_PIXELS:
+            self._dragging = True
+        if self._dragging:
+            pt = self.toMapCoordinates(e.pos())
+            geom = self.host.preview_geometry(self._key, pt.x() - self._press.x(), pt.y() - self._press.y())
+            if geom is not None:
+                if self._ghost is None:
+                    self._ghost = QgsRubberBand(self.canvas, geom.type())
+                    self._ghost.setColor(QColor(233, 176, 78, 200))
+                    self._ghost.setFillColor(QColor(233, 176, 78, 60))
+                    self._ghost.setWidth(2)
+                self._ghost.setToGeometry(geom, QgsCoordinateReferenceSystem())
+
+    def canvasReleaseEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        if self._key is not None and self._dragging and self._press is not None:
+            pt = self.toMapCoordinates(e.pos())
+            self.host.move(self._key, pt.x() - self._press.x(), pt.y() - self._press.y())
+        self._clear_ghost()
+        self._key, self._press, self._dragging = None, None, False
+        self.setCursor(QCursor(Qt.ArrowCursor))
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.delete_requested.emit()
+            e.accept()
+        elif e.key() == Qt.Key_Escape:
+            self._clear_ghost()
+            self._key, self._press, self._dragging = None, None, False
+            self.selected.emit(None)
+            e.accept()
+
+    def deactivate(self):
+        self._clear_ghost()
+        super().deactivate()
+
+    def remove_graphics(self):
+        self._clear_ghost()
+
+
 class CanvasToolSession:
     """Activates a TIPS map tool and restores whatever tool was active before.
 
@@ -248,11 +343,31 @@ class CanvasToolSession:
         self.canvas = iface.mapCanvas()
         self._previous = None
         self.tool = None
+        self.on_external_stop = None      # called when the user picks another tool (Pan, Zoom, ...)
+        self._connected = False
+
+    def _tool_changed(self, new, old=None):
+        """The user chose another map tool: drop ours without taking the canvas back."""
+        tool = self.tool
+        if tool is None or new is tool:
+            return
+        self.tool = None
+        self._previous = None
+        if hasattr(tool, "remove_graphics"):
+            tool.remove_graphics()
+        if self.on_external_stop:
+            self.on_external_stop()
 
     def start(self, tool):
         self.stop()
+        if not self._connected:
+            try:
+                self.canvas.mapToolSet.connect(self._tool_changed)
+                self._connected = True
+            except Exception:
+                pass
         current = self.canvas.mapTool()
-        if current is not None and not isinstance(current, (GeometryDrawTool, ClickTool)):
+        if current is not None and not isinstance(current, (GeometryDrawTool, ClickTool, SelectMoveTool)):
             self._previous = current
         self.tool = tool
         self.canvas.setMapTool(tool)

@@ -23,6 +23,10 @@ if plugin_dir not in sys.path:
 from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QMessageBox, QPushButton, QRadioButton
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from qgis.core import QgsMapLayerProxyModel, QgsRasterLayer
 
 try:
@@ -35,6 +39,12 @@ except (ImportError, ValueError):
     from gui.styles import PRIMARY_BUTTON_STYLE
     from gui import theme
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class KelvinConverterWidget(CollapsibleCard):
@@ -75,8 +85,8 @@ class KelvinConverterWidget(CollapsibleCard):
         self.lbl_input.setStyleSheet(theme.field_label_style())
         layout.addWidget(self.lbl_input)
 
-        self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_layer, "RasterLayer")
         layout.addWidget(self.combo_layer)
 
         self.lbl_formula = QLabel(self)
@@ -114,8 +124,8 @@ class KelvinConverterWidget(CollapsibleCard):
         direction = self._direction()
         in_path = layer.source().split("|")[0]
         stem = PathManager.sanitize_filename(layer.name() or Path(in_path).stem)
-        prefix = "CELSIUS" if direction == "k2c" else "KELVIN"
-        out_path = PathManager.resolve_output_path("kelvin", "{}_{}".format(prefix, stem), ext=".tif")
+        out_path = PathManager.resolve_output_path(
+            "kelvin", PathManager.stem("Celsius" if direction == "k2c" else "Kelvin", stem), ext=".tif")
 
         self.run_requested.emit({
             "task_type": "temperature_conversion",

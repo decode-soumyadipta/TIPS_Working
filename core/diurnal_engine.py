@@ -29,6 +29,12 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 try:
+    from .naming import tagged as _tagged
+except ImportError:
+    from core.naming import tagged as _tagged
+
+
+try:
     from . import raster_io as rio
     from .metadata_reader import read_acquisition_info
 except (ImportError, ValueError):
@@ -113,11 +119,11 @@ def diurnal_contrast(
     contrast[~both] = np.nan
 
     outs = {
-        "day_mean": rio.write_array(ref, out_prefix + "_DayMean.tif", day_mean, "Float32", float("nan"),
+        "day_mean": rio.write_array(ref, _tagged(out_prefix, "day") + ".tif", day_mean, "Float32", float("nan"),
                                     "Mean of {} day scene(s)".format(len(day_paths))),
-        "night_mean": rio.write_array(ref, out_prefix + "_NightMean.tif", night_mean, "Float32", float("nan"),
+        "night_mean": rio.write_array(ref, _tagged(out_prefix, "night") + ".tif", night_mean, "Float32", float("nan"),
                                       "Mean of {} night scene(s)".format(len(night_paths))),
-        "contrast": rio.write_array(ref, out_prefix + "_DiurnalContrast.tif", contrast, "Float32", float("nan"),
+        "contrast": rio.write_array(ref, _tagged(out_prefix, "contrast") + ".tif", contrast, "Float32", float("nan"),
                                     "Day mean minus night mean"),
     }
 

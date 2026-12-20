@@ -38,7 +38,7 @@ if plugin_dir not in sys.path:
 from qgis.PyQt.QtCore import Qt, QSize
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QScrollArea, QStackedWidget, QToolButton,
+    QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QScrollArea, QStackedWidget, QTabWidget, QToolButton,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 from qgis.gui import QgsDockWidget
@@ -78,6 +78,8 @@ try:
     from .vector_tools import VectorizeRasterWidget, VectorManagerWidget
     from .display_tools import LayerDisplayWidget
     from .reporting_widget import ReportingWidget
+    from .inventory_widget import InventoryPanel, InsertDataDialog
+    from ..core.inventory import Inventory
     from .layer_loader import LayerLoader
     from .icons import get_icon
     from . import theme
@@ -118,6 +120,8 @@ except (ImportError, ValueError):
     from gui.vector_tools import VectorizeRasterWidget, VectorManagerWidget
     from gui.display_tools import LayerDisplayWidget
     from gui.reporting_widget import ReportingWidget
+    from gui.inventory_widget import InventoryPanel, InsertDataDialog
+    from core.inventory import Inventory
     from gui.layer_loader import LayerLoader
     from gui.icons import get_icon
     from gui import theme
@@ -161,17 +165,14 @@ CATALOG = [
     ]),
     ("Visualization", [
         ("Adaptive Contrast", "contrast_widget"),
-        ("Time Series & Timelapse", "timeseries_widget"),
         ("Swipe", "swipe_widget"),
         ("Geo-Linking", "geolink_widget"),
         ("Colour Ramp", "color_ramp_widget"),
         ("Display & Enhancement", "layer_display_widget"),
     ]),
     ("Calibration & Alignment", [
-        ("Open Thermal Data", "open_widget"),
         ("AOI Emissivity Correction", "aoi_widget"),
         ("Noise Reduction", "noise_widget"),
-        ("Frame Composite", "frame_stack_widget"),
         ("Co-registration", "coreg_widget"),
         ("Super-Resolution", "sr_widget"),
         ("EO-Thermal Fusion", "fusion_widget"),
@@ -194,12 +195,8 @@ CATALOG = [
     ]),
     ("Advanced Analysis", [
         ("Hot Spot Analysis (Gi*)", "hotspot_widget"),
-        ("Temporal Trend", "trend_widget"),
-        ("Change Detection", "change_widget"),
         ("Thermal Gradient", "gradient_widget"),
         ("Zonal Statistics", "zonal_widget"),
-        ("Diurnal Contrast", "diurnal_widget"),
-        ("Thermal Surface 3D", "surface_widget"),
     ]),
     ("Reporting", [
         ("Export Map Report", "reporting_widget"),
@@ -212,7 +209,58 @@ CATALOG = [
         ("Draw Features", "draw_widget"),
         ("Pick Pixel Values", "pixel_picker_widget"),
     ]),
+    ("Other Utilities", [
+        ("Time Series & Timelapse", "timeseries_widget"),
+        ("Frame Composite (images at T1, T2, etc.)", "frame_stack_widget"),
+        ("Temporal Trend", "trend_widget"),
+        ("Change Detection", "change_widget"),
+        ("Diurnal Contrast", "diurnal_widget"),
+        ("Thermal Surface 3D", "surface_widget"),
+        ("Load Open-Source Thermal Data", "open_widget"),
+    ]),
 ]
+
+# Icon shown beside each tool in the navigator (see gui/icons.py).
+TOOL_ICONS = {
+    "profile_widget": "profile", "reproject_widget": "globe", "statistics_widget": "chart",
+    "kelvin_widget": "thermometer", "contrast_widget": "contrast", "swipe_widget": "swipe",
+    "geolink_widget": "link", "color_ramp_widget": "ramp", "layer_display_widget": "sliders",
+    "aoi_widget": "aoi", "noise_widget": "noise", "coreg_widget": "align", "sr_widget": "expand",
+    "fusion_widget": "merge", "calculator_widget": "calc", "aggregate_widget": "grid",
+    "extract_mask_widget": "crop", "raster_to_point_widget": "dots", "extract_values_widget": "pin",
+    "classification_widget": "classes", "reclassify_widget": "swap", "histogram_widget": "chart",
+    "anomaly_widget": "alert", "activity_mask_widget": "mask", "hotspot_widget": "hotspot",
+    "gradient_widget": "slope", "zonal_widget": "zones", "reporting_widget": "document",
+    "vectorize_widget": "vectorize", "vector_manager_widget": "vector-io", "draw_widget": "edit",
+    "pixel_picker_widget": "crosshair", "timeseries_widget": "timelapse",
+    "frame_stack_widget": "frames", "trend_widget": "trend", "change_widget": "delta",
+    "diurnal_widget": "daynight", "surface_widget": "cube3d", "open_widget": "database",
+}
+
+# Bright RGB-style colour per tool, so each entry is recognisable at a glance.
+_RED, _ORANGE, _YELLOW, _GREEN, _CYAN, _BLUE, _VIOLET, _PINK = (
+    "#FF5A5F", "#FF9F1C", "#FFD93D", "#34D399", "#2EE6D6", "#4C9BFF", "#B388FF", "#FF5CC8")
+TOOL_COLORS = {
+    "profile_widget": _CYAN, "reproject_widget": _BLUE, "statistics_widget": _GREEN, "kelvin_widget": _RED,
+    "contrast_widget": _YELLOW, "swipe_widget": _CYAN, "geolink_widget": _BLUE, "color_ramp_widget": _PINK,
+    "layer_display_widget": _ORANGE, "aoi_widget": _GREEN, "noise_widget": _CYAN, "coreg_widget": _BLUE,
+    "sr_widget": _VIOLET, "fusion_widget": _PINK, "calculator_widget": _YELLOW, "aggregate_widget": _ORANGE,
+    "extract_mask_widget": _RED, "raster_to_point_widget": _GREEN, "extract_values_widget": _PINK,
+    "classification_widget": _VIOLET, "reclassify_widget": _BLUE, "histogram_widget": _CYAN,
+    "anomaly_widget": _ORANGE, "activity_mask_widget": _RED, "hotspot_widget": _RED, "gradient_widget": _YELLOW,
+    "zonal_widget": _GREEN, "reporting_widget": _BLUE, "vectorize_widget": _CYAN, "vector_manager_widget": _ORANGE,
+    "draw_widget": _PINK, "pixel_picker_widget": _GREEN, "timeseries_widget": _BLUE, "frame_stack_widget": _VIOLET,
+    "trend_widget": _GREEN, "change_widget": _ORANGE, "diurnal_widget": _YELLOW, "surface_widget": _CYAN,
+    "open_widget": _PINK,
+}
+
+
+def _tool_icon(attr):
+    try:
+        from .tool_icons import tool_icon
+    except ImportError:
+        from gui.tool_icons import tool_icon
+    return tool_icon(attr, size=17, pad_right=9)
 
 
 class SectionBannerWidget(QFrame):
@@ -233,7 +281,8 @@ class SectionBannerWidget(QFrame):
         self.title_lbl.setStyleSheet("font-size: 12px; font-weight: bold; color: #FFFFFF; letter-spacing: 0.5px; background: transparent;")
         lay.addWidget(self.title_lbl, 1)
 
-        self.icon_lbl = QLabel("▼", self)
+        self.icon_lbl = QLabel(self)
+        self.icon_lbl.setFixedSize(14, 14)
         self.icon_lbl.setStyleSheet("font-size: 9px; font-weight: bold; color: #FFFFFF; background: transparent;")
         lay.addWidget(self.icon_lbl)
 
@@ -251,7 +300,7 @@ class SectionBannerWidget(QFrame):
 
     def update_state(self):
         is_exp = self.gitem.isExpanded()
-        self.icon_lbl.setText("▼" if is_exp else "▶")
+        self.icon_lbl.setPixmap(get_icon("chevron-down" if is_exp else "chevron-right", color="#FFFFFF", size=12).pixmap(12, 12))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -260,6 +309,38 @@ class SectionBannerWidget(QFrame):
             event.accept()
         else:
             super().mousePressEvent(event)
+
+
+def _lab(path):
+    """Label the quantity/unit of a result raster (only files TIPS wrote)."""
+    try:
+        from ..core.units import ensure_label
+    except ImportError:
+        from core.units import ensure_label
+    ensure_label(path)
+    return path
+
+
+def _vector_name(path):
+    """Layer name of a mask's vector twin: Anomaly_k2.5_x -> Anomaly-vector_k2.5_x."""
+    try:
+        from ..core.naming import tagged
+    except ImportError:
+        from core.naming import tagged
+    return os.path.basename(tagged(os.path.splitext(path)[0], "vector"))
+
+
+def _attach_card_presets(pairs):
+    """Presets menu for the tools that are not built on ToolPage."""
+    try:
+        from .presets import attach_presets
+    except ImportError:
+        from gui.presets import attach_presets
+    for w, key in pairs:
+        try:
+            attach_presets(w, key)
+        except Exception:
+            pass
 
 
 class TIPSDockWidget(QgsDockWidget):
@@ -286,6 +367,10 @@ class TIPSDockWidget(QgsDockWidget):
         hrow.setSpacing(4)
         self.header_widget = HeaderWidget(top)
         hrow.addWidget(self.header_widget, 1)
+        self.btn_insert = QPushButton(get_icon("folder", size=16), " Insert data", top)
+        self.btn_insert.setToolTip("Index folders of scenes (nothing is copied)")
+        self.btn_insert.clicked.connect(self._insert_data)
+        hrow.addWidget(self.btn_insert)
         self.btn_menu = QToolButton(top)
         self.btn_menu.setIcon(get_icon("layers", size=16))
         self.btn_menu.setToolTip("All tools")
@@ -301,8 +386,25 @@ class TIPSDockWidget(QgsDockWidget):
         rl.addWidget(sep)
 
         # ── Pages ───────────────────────────────────────────────────────────
-        self.stack = QStackedWidget(root)
-        rl.addWidget(self.stack, 1)
+        self.inventory = Inventory()
+        self.main_tabs = QTabWidget(root)
+        self.main_tabs.setDocumentMode(True)
+        self.main_tabs.tabBar().setExpanding(True)
+        self.main_tabs.tabBar().setDrawBase(False)
+        self.main_tabs.setStyleSheet(
+            "QTabWidget::pane{{border:none;top:0px;}}"
+            "QTabBar{{background:{base};}}"
+            "QTabBar::tab{{padding:4px 8px;margin:5px 2px 0 2px;min-width:70px;background:{surf};"
+            "color:{dim};border:1px solid {bd};border-radius:0px;font-weight:normal;}}"
+            "QTabBar::tab:selected{{background:{acc};color:#1C1D21;border:1px solid {acc};font-weight:bold;}}"
+            "QTabBar::tab:hover:!selected{{background:{hov};color:#FFFFFF;}}".format(
+                base=theme.BG_BASE, surf=theme.BG_SURFACE, dim=theme.TEXT_FAINT, bd=theme.BORDER,
+                acc=theme.ACCENT, hov=theme.BG_HOVER))
+        rl.addWidget(self.main_tabs, 1)
+        self.stack = QStackedWidget(self.main_tabs)
+        self.inventory_panel = InventoryPanel(iface, self.loader, self.inventory, self.main_tabs)
+        self.main_tabs.addTab(self.inventory_panel, "Inventory")
+        self.main_tabs.addTab(self.stack, "Toolkit")
 
         home = QWidget(self.stack)
         hl = QVBoxLayout(home)
@@ -315,6 +417,7 @@ class TIPSDockWidget(QgsDockWidget):
         self.tree = QTreeWidget(home)
         self.tree.setHeaderHidden(True)
         self.tree.setIndentation(16)
+        self.tree.setIconSize(QSize(26, 17))
         self.tree.setRootIsDecorated(False)
         self.tree.setExpandsOnDoubleClick(False)
         self.tree.itemClicked.connect(self._on_tree_clicked)
@@ -360,6 +463,13 @@ class TIPSDockWidget(QgsDockWidget):
         except Exception:
             pass
 
+    def _insert_data(self):
+        dlg = InsertDataDialog(self.inventory, self)
+        dlg.ingested.connect(self.inventory_panel.refresh)
+        dlg.exec_()
+        self.main_tabs.setCurrentWidget(self.inventory_panel)
+        self.inventory_panel.refresh()
+
     # ── Tool construction ───────────────────────────────────────────────────
 
     def _build_tools(self):
@@ -396,6 +506,7 @@ class TIPSDockWidget(QgsDockWidget):
         self.swipe_widget = SwipeWidget(i)
         self.geolink_widget = GeolinkWidget(i)
         self.color_ramp_widget = ColorRampWidget(i)
+        self._attach_presets()
         self.vectorize_widget = VectorizeRasterWidget(i)
         self.vector_manager_widget = VectorManagerWidget(i)
         self.layer_display_widget = LayerDisplayWidget(i)
@@ -409,6 +520,13 @@ class TIPSDockWidget(QgsDockWidget):
             w.loader = self.loader
             if hasattr(w, "set_page_mode"):
                 w.set_page_mode(True)
+
+    def _attach_presets(self):
+        _attach_card_presets([
+            (self.anomaly_widget, "Thermal Anomaly Detection"), (self.classification_widget, "Classify"),
+            (self.fusion_widget, "EO-Thermal Fusion"), (self.sr_widget, "Super-Resolution"),
+            (self.coreg_widget, "Co-registration"), (self.histogram_widget, "Pixel Frequency"),
+            (self.color_ramp_widget, "Colour Ramp")])
 
     def _build_navigation(self):
         menu = QMenu(self.btn_menu)
@@ -435,6 +553,8 @@ class TIPSDockWidget(QgsDockWidget):
                 it.setFont(0, f)
                 it.setForeground(0, QColor("#FFFFFF"))
                 it.setData(0, Qt.UserRole, attr)
+                if attr in TOOL_ICONS:
+                    it.setIcon(0, _tool_icon(attr))
                 gitem.addChild(it)
                 act = sub.addAction(title.replace("&", "&&"))
                 act.triggered.connect(lambda _c=False, a=attr: self.open_tool(a))
@@ -499,6 +619,7 @@ class TIPSDockWidget(QgsDockWidget):
     def open_tool(self, attr):
         page = self._pages.get(attr)
         if page is not None:
+            self.main_tabs.setCurrentWidget(self.stack)
             self.stack.setCurrentWidget(page)
 
     def _on_tree_clicked(self, item, _col):
@@ -679,8 +800,8 @@ class TIPSDockWidget(QgsDockWidget):
             stem = PathManager.sanitize_filename(params.get("layer_name") or "raster")
             out_path = PathManager.resolve_output_path(
                 "classification",
-                "CLASSIFIED_{}_{}_{}C".format(stem, str(params.get("method", "classes")).upper(),
-                                              params.get("n_classes", "")),
+                PathManager.stem("Classes", stem, "{}-{}".format(str(params.get("method", "classes")).lower().replace("_", "-"),
+                                                                 params.get("n_classes", ""))),
                 ext=".tif",
             )
             kwargs = _pick(params, ("input_path", "edges", "band", "ramp"))
@@ -816,7 +937,7 @@ class TIPSDockWidget(QgsDockWidget):
             self.log_widget.append_log("[Warning] Conversion produced no output file.")
             return
 
-        rlayer = QgsRasterLayer(out, os.path.splitext(os.path.basename(out))[0])
+        rlayer = QgsRasterLayer(_lab(out), os.path.splitext(os.path.basename(out))[0])
         if not rlayer.isValid():
             self.log_widget.append_log("[Warning] Failed to load converted raster: {}".format(out))
             return
@@ -986,7 +1107,7 @@ class TIPSDockWidget(QgsDockWidget):
         if not out or not os.path.exists(out):
             return
 
-        rlayer = QgsRasterLayer(out, os.path.splitext(os.path.basename(out))[0])
+        rlayer = QgsRasterLayer(_lab(out), os.path.splitext(os.path.basename(out))[0])
         if not rlayer.isValid():
             self.log_widget.append_log("[Warning] Failed to load classified raster: {}".format(out))
             return
@@ -1024,7 +1145,7 @@ class TIPSDockWidget(QgsDockWidget):
 
         rlayer = None
         if mask_path and os.path.isfile(mask_path):
-            rlayer = QgsRasterLayer(mask_path, "{}_{}_Mask".format(base, kind))
+            rlayer = QgsRasterLayer(_lab(mask_path), os.path.splitext(os.path.basename(mask_path))[0])
             if rlayer.isValid():
                 self._style_mask_raster(rlayer)
                 self._add_layer(rlayer)
@@ -1033,7 +1154,7 @@ class TIPSDockWidget(QgsDockWidget):
 
         vlayer = None
         if vec_path and os.path.isfile(vec_path):
-            vlayer = QgsVectorLayer(vec_path, "{}_{}_Mask_Vector".format(base, kind), "ogr")
+            vlayer = QgsVectorLayer(vec_path, _vector_name(vec_path), "ogr")
             if vlayer.isValid():
                 self._style_outline_only(vlayer)
                 self._add_layer(vlayer, zoom=True)
@@ -1058,7 +1179,7 @@ class TIPSDockWidget(QgsDockWidget):
         if not os.path.exists(output_file):
             return
 
-        rlayer = QgsRasterLayer(output_file, os.path.splitext(os.path.basename(output_file))[0])
+        rlayer = QgsRasterLayer(_lab(output_file), os.path.splitext(os.path.basename(output_file))[0])
         if not rlayer.isValid():
             self.log_widget.append_log("[Warning] Failed to load raster layer: {}".format(output_file))
             return
@@ -1091,7 +1212,7 @@ class TIPSDockWidget(QgsDockWidget):
 
         if status in ("PASS", "CORRECTED", "SKIP_ALREADY_ALIGNED", "LOW_CONFIDENCE"):
             if corrected and os.path.exists(corrected):
-                rlayer = QgsRasterLayer(corrected, os.path.splitext(os.path.basename(corrected))[0])
+                rlayer = QgsRasterLayer(_lab(corrected), os.path.splitext(os.path.basename(corrected))[0])
                 if rlayer.isValid():
                     self._add_layer(rlayer, zoom=True)
                     self.iface.mapCanvas().refresh()
@@ -1119,7 +1240,7 @@ class TIPSDockWidget(QgsDockWidget):
         self._finish_task("EO-Thermal fusion {}{}".format(str(status).lower(), res_note))
 
         if status == "SUCCESS" and out_path and os.path.exists(out_path):
-            rlayer = QgsRasterLayer(out_path, os.path.splitext(os.path.basename(out_path))[0])
+            rlayer = QgsRasterLayer(_lab(out_path), os.path.splitext(os.path.basename(out_path))[0])
             if rlayer.isValid():
                 self._add_layer(rlayer, zoom=True)
                 if payload.get("thermal_upsample_factor"):

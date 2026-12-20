@@ -44,6 +44,12 @@ except (ImportError, ValueError):
 
 #: Set by :class:`VectorManagerWidget` when the analyst nominates an area of
 #: interest, and read by any tool that can clip or summarise by shape.
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 AREA_OF_INTEREST = {"path": None, "layer": None, "label": ""}
 
 
@@ -103,7 +109,7 @@ class VectorizeRasterWidget(ToolPage):
         self.add_widget(self.chk_separate)
 
         self.combo_values = QgsMapLayerComboBox(self)
-        self.combo_values.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        set_layer_filters(self.combo_values, "RasterLayer")
         self.combo_values.setAllowEmptyLayer(True)
         self.combo_values.setLayer(None)
         self.combo_values.setToolTip(
@@ -131,7 +137,7 @@ class VectorizeRasterWidget(ToolPage):
                 "into classes first, then vectorize it with 'distinct values'.")
 
         vals = self.combo_values.currentLayer()
-        out_path = self.out.resolve(PathManager.sanitize_filename("VECTOR_" + layer.name()))
+        out_path = self.out.resolve(PathManager.stem("Vector", layer.name(), self.combo_mode.currentData()))
 
         def done(res):
             added = self.loader.add_vector(res["path"], outline_only=True)
@@ -161,6 +167,7 @@ class VectorizeRasterWidget(ToolPage):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class VectorManagerWidget(ToolPage):
+    PRESETS = False
     TITLE = "Vector Import & Export"
 
     def __init__(self, iface, parent=None):
@@ -211,7 +218,7 @@ class VectorManagerWidget(ToolPage):
 
         self.add_section("Export")
         self.combo_export = QgsMapLayerComboBox(self)
-        self.combo_export.setFilters(QgsMapLayerProxyModel.VectorLayer)
+        set_layer_filters(self.combo_export, "VectorLayer")
         self.add_row("Layer", self.combo_export)
 
         self.crs_export = QgsProjectionSelectionWidget(self)
@@ -270,7 +277,7 @@ class VectorManagerWidget(ToolPage):
 
         if crs.isValid() and info["crs_wkt"]:
             out = PathManager.resolve_output_path(
-                "vector", PathManager.sanitize_filename(info["name"] + "_" + crs.authid().replace(":", "")),
+                "vector", PathManager.stem("Reproject", info["name"], crs.authid().replace(":", "")),
                 ext=".gpkg")
 
             def done(res):
@@ -327,7 +334,7 @@ class VectorManagerWidget(ToolPage):
                 "'{}' is not backed by a file on disk (it is a temporary layer). "
                 "Save it from the Layers panel first.".format(layer.name()))
         crs = self.crs_export.crs()
-        out_path = self.out.resolve(PathManager.sanitize_filename(layer.name()))
+        out_path = self.out.resolve(PathManager.stem("Export", layer.name(), crs.authid().replace(":", "")))
 
         # A layer loaded from a multi-layer file carries its layer name in the URI.
         sub = None

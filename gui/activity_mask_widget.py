@@ -291,11 +291,13 @@ class ActivityMaskWidget(ToolPage):
 
         input_path = layer.source()
         stem = PathManager.sanitize_filename(layer.name() or os.path.splitext(os.path.basename(input_path))[0])
-        suffix = "_roi" if self.active_roi_bbox else ""
-        subfolder = f"ACTIVITY_{stem}{suffix}"
+        name = PathManager.stem("Activity", stem, "k" + PathManager.num(self.spin_k.value(), 1),
+                                "w{}".format(self.combo_window.currentData()),
+                                "box" if self.active_roi_bbox else "")
+        subfolder = name
 
         raster_out = PathManager.resolve_output_path(
-            "activity_mask", f"ACTIVITY_MASK_{stem}{suffix}", ext=".tif", subfolder_name=subfolder
+            "activity_mask", name, ext=".tif", subfolder_name=subfolder
         )
         # The vector shares the raster's stem so the pair is unambiguous on disk.
         shp_out = os.path.splitext(raster_out)[0] + ".shp"

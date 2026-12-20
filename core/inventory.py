@@ -1,0 +1,447 @@
+"""Data inventory: a searchable index of thermal scenes that stay where they are.
+
+Ingesting a folder never copies anything. For each GeoTIFF found, one record
+is written to a single JSON index file: where the image is, where its preview
+PNG and metadata JSON are, its footprint (centre and four corners in WGS 84),
+capture time, day/night and the other facts the metadata offers.
+
+Searching is spatial (a centre point and a radius in kilometres; 20 km when no
+radius is given), by attributes (date range, time of day, day/night, name), or
+both together. Every filter narrows the same result set.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import logging
+import math
+import os
+import tempfile
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_BUFFER_KM = 20.0
+RASTER_EXTENSIONS = (".tif", ".tiff", ".img", ".jp2")
+PREVIEW_HINTS = ("thumb", "preview", "quicklook", "browse", "overview")
+INDEX_NAME = "inventory_index.json"
+INDEX_VERSION = 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Geometry helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _local_xy(lat: float, lon: float, lat0: float, lon0: float) -> Tuple[float, float]:
+    """Kilometres east/north of (lat0, lon0); accurate for scenes tens of km across."""
+    dlon = (lon - lon0 + 180.0) % 360.0 - 180.0
+    return (dlon * math.cos(math.radians(lat0)) * 111.32, (lat - lat0) * 110.57)
+
+
+def _point_segment_km(p, a, b) -> float:
+    ax, ay = a
+    bx, by = b
+    px, py = p
+    dx, dy = bx - ax, by - ay
+    length2 = dx * dx + dy * dy
+    t = 0.0 if length2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def distance_to_footprint_km(lat: float, lon: float, corners: List[List[float]]) -> float:
+    """Distance from a point to a scene footprint; 0 when the point is inside it.
+
+    ``corners`` is ``[[lat, lon], ...]`` in order around the footprint.
+    """
+    pts = [_local_xy(c[0], c[1], lat, lon) for c in corners]
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
+        if (y1 > 0) != (y2 > 0) and 0 < x1 + (0 - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    if inside:
+        return 0.0
+    return min(_point_segment_km((0.0, 0.0), pts[i], pts[(i + 1) % n]) for i in range(n))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Reading a scene
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _record_id(path: str) -> str:
+    return hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:16]
+
+
+def _footprint(path: str) -> Dict[str, Any]:
+    """Corners, centre and size of a GeoTIFF in WGS 84. Raises if it has no CRS."""
+    import rasterio
+    from rasterio.warp import transform as warp_transform
+
+    with rasterio.open(path) as ds:
+        if ds.crs is None:
+            raise ValueError("no coordinate system")
+        w, h = ds.width, ds.height
+        t = ds.transform
+        px = [(0, 0), (w, 0), (w, h), (0, h)]             # UL, UR, LR, LL
+        xs = [t * p for p in px]
+        cx, cy = t * (w / 2.0, h / 2.0)
+        lons, lats = warp_transform(ds.crs, "EPSG:4326",
+                                    [p[0] for p in xs] + [cx], [p[1] for p in xs] + [cy])
+        res = ds.res
+        return {
+            "corners": [[round(lats[i], 6), round(lons[i], 6)] for i in range(4)],
+            "centre": [round(lats[4], 6), round(lons[4], 6)],
+            "width": w, "height": h, "bands": ds.count,
+            "crs": ds.crs.to_string(), "pixel_size": round(float(res[0]), 4),
+        }
+
+
+def _pick_preview(folder: str, stem: str) -> Optional[str]:
+    """The PNG in the scene folder that best represents this image, if any."""
+    try:
+        pngs = [f for f in os.listdir(folder) if f.lower().endswith((".png", ".jpg", ".jpeg"))]
+    except OSError:
+        return None
+    best, best_score = None, 0
+    for name in pngs:
+        low = name.lower()
+        score = 1
+        if low.startswith(stem.lower()):
+            score += 4
+        if any(h in low for h in PREVIEW_HINTS):
+            score += 2
+        if score > best_score:
+            best, best_score = name, score
+    return os.path.join(folder, best) if best else None
+
+
+def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
+    """Writes a stretched 8-bit preview of a raster. Returns False if it cannot."""
+    try:
+        import numpy as np
+        import rasterio
+        from PIL import Image
+
+        with rasterio.open(path) as ds:
+            scale = max(ds.width, ds.height) / float(size)
+            shape = (max(1, int(ds.height / max(scale, 1))), max(1, int(ds.width / max(scale, 1))))
+            bands = [1, 2, 3] if ds.count >= 3 and ds.dtypes[0] == "uint8" else [1]
+            arr = ds.read(bands, out_shape=shape, masked=True).astype("float64")
+        chans = []
+        for band in arr:
+            data = band.filled(np.nan)
+            good = data[np.isfinite(data)]
+            if good.size == 0:
+                return False
+            lo, hi = np.percentile(good, (2, 98))
+            if hi <= lo:
+                hi = lo + 1
+            chans.append(np.nan_to_num((data - lo) / (hi - lo), nan=0.0).clip(0, 1) * 255)
+        img = np.stack(chans, axis=-1).astype("uint8")
+        os.makedirs(os.path.dirname(out_png), exist_ok=True)
+        Image.fromarray(img[..., 0] if img.shape[-1] == 1 else img).save(out_png)
+        return True
+    except Exception as exc:
+        logger.warning("Thumbnail failed for %s: %s", path, exc)
+        return False
+
+
+def _acquisition(path: str) -> Dict[str, Any]:
+    """Capture details from the metadata sidecar beside the image."""
+    try:
+        try:
+            from .metadata_reader import read_acquisition_info
+        except (ImportError, ValueError):
+            from core.metadata_reader import read_acquisition_info
+        info = read_acquisition_info(path)
+    except Exception as exc:  # metadata is optional; the image is still indexable
+        logger.warning("Metadata read failed for %s: %s", path, exc)
+        return {"found": False}
+    if not info.get("found"):
+        return {"found": False}
+    out = {"found": True, "metadata_path": info.get("metadata_file")}
+    obj = info.get("_datetime_utc_obj")
+    if obj is not None:
+        out["utc"] = obj.strftime("%Y-%m-%dT%H:%M:%S")
+        ist = obj.astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+        out["ist"] = ist.strftime("%Y-%m-%dT%H:%M:%S")
+    local = info.get("datetime_local") or ""
+    if local and local != "Not available":
+        out["local"] = local[:10] + "T" + local[11:19]
+        out["local_label"] = local[20:].strip()
+    out["day_night"] = info.get("day_night") or "Unknown"
+    for key, name in (("sun_elevation_deg", "sun_elevation"), ("platform", "platform"),
+                      ("gsd_m", "gsd_m"), ("cloud_cover_pct", "cloud_pct"),
+                      ("view_off_nadir_deg", "off_nadir"), ("collection", "collection"),
+                      ("product_id", "product_id"), ("country", "country"),
+                      ("province", "province")):
+        if info.get(key) is not None:
+            out[name] = info[key]
+    return out
+
+
+def _add_local_time(rec: Dict[str, Any]) -> None:
+    """Scene-local civil time from the image's own centre, when the metadata had no location."""
+    try:
+        try:
+            from .timezone_resolver import resolve_local_time
+        except (ImportError, ValueError):
+            from core.timezone_resolver import resolve_local_time
+        utc = dt.datetime.strptime(rec["utc"], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+        info = resolve_local_time(utc, rec["centre"][0], rec["centre"][1])
+        local = info.get("local_datetime")
+        if local is not None:
+            rec["local"] = local.strftime("%Y-%m-%dT%H:%M:%S")
+            abbr = info.get("abbreviation") or ""
+            rec["local_label"] = abbr if abbr and not abbr.lstrip("+-").isdigit() else "UTC" + str(info.get("utc_offset", ""))
+    except Exception as exc:
+        logger.debug("Local time unavailable: %s", exc)
+
+
+def describe_scene(path: str, thumb_dir: str) -> Dict[str, Any]:
+    """Builds the index record for one GeoTIFF. Raises ValueError when unusable."""
+    path = os.path.abspath(path)
+    folder = os.path.dirname(path)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    try:
+        fp = _footprint(path)
+    except Exception as exc:
+        raise ValueError("{}: {}".format(os.path.basename(path), exc))
+    rec: Dict[str, Any] = {
+        "id": _record_id(path), "name": os.path.basename(path), "path": path, "folder": folder,
+        "size_mb": round(os.path.getsize(path) / 1048576.0, 1),
+        "added": dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+    }
+    rec.update(fp)
+    acq = _acquisition(path)
+    rec["metadata_path"] = acq.pop("metadata_path", None)
+    rec["has_metadata"] = bool(acq.pop("found", False))
+    rec.update(acq)
+    rec.setdefault("day_night", "Unknown")
+    if rec.get("utc") and not rec.get("local"):
+        _add_local_time(rec)
+    preview = _pick_preview(folder, stem)
+    if not preview:
+        out = os.path.join(thumb_dir, rec["id"] + ".png")
+        preview = out if (os.path.exists(out) or _make_thumbnail(path, out)) else None
+    rec["thumbnail"] = preview
+    return rec
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Index
+# ─────────────────────────────────────────────────────────────────────────────
+
+class Inventory:
+    """The index file plus ingest and search."""
+
+    def __init__(self, index_path: Optional[str] = None):
+        if index_path is None:
+            try:
+                from .path_manager import PathManager
+            except (ImportError, ValueError):
+                from core.path_manager import PathManager
+            index_path = os.path.join(PathManager.get_default_output_dir(), "Inventory", INDEX_NAME)
+        self.index_path = index_path
+        self.thumb_dir = os.path.join(os.path.dirname(index_path), "thumbnails")
+        self.records: Dict[str, Dict[str, Any]] = {}
+        self.load()
+
+    # -- persistence ---------------------------------------------------------
+    def load(self) -> None:
+        self.records = {}
+        if not os.path.exists(self.index_path):
+            return
+        try:
+            with open(self.index_path, "r", encoding="utf-8") as fh:
+                doc = json.load(fh)
+            for rec in doc.get("scenes", []):
+                self.records[rec["id"]] = rec
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("Inventory index unreadable (%s); starting empty.", exc)
+            try:        # keep the damaged file for recovery instead of overwriting it on the next save
+                os.replace(self.index_path, self.index_path + ".corrupt-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+            except OSError:
+                pass
+            self.records = {}
+
+    def save(self) -> None:
+        folder = os.path.dirname(self.index_path)
+        os.makedirs(folder, exist_ok=True)
+        doc = {"version": INDEX_VERSION, "scenes": sorted(self.records.values(), key=lambda r: r["name"])}
+        fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, indent=1)
+            os.replace(tmp, self.index_path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    # -- ingest ----------------------------------------------------------------
+    @staticmethod
+    def find_rasters(folders: Iterable[str], recursive: bool = True) -> List[str]:
+        found: List[str] = []
+        for folder in folders:
+            if recursive:
+                for root, _dirs, files in os.walk(folder):
+                    found += [os.path.join(root, f) for f in files
+                              if f.lower().endswith(RASTER_EXTENSIONS) and not f.startswith("._")]
+            elif os.path.isdir(folder):
+                found += [os.path.join(folder, f) for f in os.listdir(folder)
+                          if f.lower().endswith(RASTER_EXTENSIONS) and not f.startswith("._")]
+        return sorted(set(found))
+
+    def ingest(self, folders: Iterable[str], recursive: bool = True,
+               progress: Optional[Callable[[int, int, str], bool]] = None) -> Dict[str, Any]:
+        """Indexes every GeoTIFF under ``folders``.
+
+        ``progress(done, total, name)`` may return False to stop early.
+        """
+        rasters = self.find_rasters(folders, recursive)
+        summary = {"found": len(rasters), "added": 0, "updated": 0, "skipped": [], "stopped": False}
+        if progress and not rasters:
+            progress(0, 0, "")
+        # Reading a big scene is I/O and GDAL bound and GDAL releases the GIL, so a few scenes
+        # are described at once. Results are applied in file order, so the index is deterministic.
+        from concurrent.futures import ThreadPoolExecutor
+
+        def work(path):
+            try:
+                return describe_scene(path, self.thumb_dir), None
+            except Exception as exc:        # one bad file must never stop the whole index
+                return None, "{}: {}".format(os.path.basename(path), exc)
+
+        workers = max(1, min(4, os.cpu_count() or 2, len(rasters)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = []
+            for path in rasters:
+                futures.append(pool.submit(work, path))
+            from concurrent.futures import TimeoutError as _Wait
+            for i, fut in enumerate(futures):
+                stop = False
+                while True:
+                    # Wait in short slices so the caller keeps getting control (the dialog stays
+                    # responsive and Stop works) even while a very large scene is being read.
+                    if progress and progress(i, len(rasters), os.path.basename(rasters[i])) is False:
+                        stop = True
+                        break
+                    try:
+                        rec, err = fut.result(timeout=0.2)
+                        break
+                    except _Wait:
+                        continue
+                if stop:
+                    summary["stopped"] = True
+                    for f in futures[i:]:
+                        f.cancel()
+                    break
+                if err:
+                    summary["skipped"].append(err)
+                    continue
+                summary["updated" if rec["id"] in self.records else "added"] += 1
+                self.records[rec["id"]] = rec
+        if progress:
+            progress(len(rasters), len(rasters), "")
+        self.save()
+        return summary
+
+    def remove(self, ids: Iterable[str]) -> int:
+        """Drops scenes from the index. The files themselves are never touched."""
+        n = 0
+        for i in list(ids):
+            if self.records.pop(i, None) is not None:
+                n += 1
+        if n:
+            self.save()
+        return n
+
+    # -- search ----------------------------------------------------------------
+    @staticmethod
+    def _when(rec: Dict[str, Any], basis: str) -> Optional[dt.datetime]:
+        raw = rec.get("local") if basis == "local" and rec.get("local") else rec.get("utc")
+        try:
+            return dt.datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S") if raw else None
+        except ValueError:
+            return None
+
+    def search(self, lat: Optional[float] = None, lon: Optional[float] = None,
+               buffer_km: Optional[float] = None,
+               date_from: Optional[dt.date] = None, date_to: Optional[dt.date] = None,
+               time_from: Optional[dt.time] = None, time_to: Optional[dt.time] = None,
+               day_night: Optional[str] = None, text: str = "",
+               time_basis: str = "local") -> List[Tuple[Dict[str, Any], Optional[float]]]:
+        """Scenes that satisfy every filter given, as ``(record, distance_km)``.
+
+        ``distance_km`` is None when no location was given. Results are ordered
+        newest first, or nearest first when a location was given.
+        """
+        spatial = lat is not None and lon is not None
+        radius = buffer_km if (buffer_km and buffer_km > 0) else DEFAULT_BUFFER_KM
+        needle = text.strip().lower()
+        out: List[Tuple[Dict[str, Any], Optional[float]]] = []
+        for rec in self.records.values():
+            distance = None
+            if spatial:
+                distance = distance_to_footprint_km(lat, lon, rec["corners"])
+                if distance > radius:
+                    continue
+            if day_night and rec.get("day_night", "Unknown").lower() != day_night.lower():
+                continue
+            if needle and needle not in (rec["name"] + " " + str(rec.get("platform", ""))).lower():
+                continue
+            if date_from or date_to or time_from or time_to:
+                when = self._when(rec, time_basis)
+                if when is None:
+                    continue
+                if date_from and when.date() < date_from:
+                    continue
+                if date_to and when.date() > date_to:
+                    continue
+                if time_from or time_to:
+                    t = when.time()
+                    lo, hi = time_from or dt.time(0, 0), time_to or dt.time(23, 59, 59)
+                    ok = (lo <= t <= hi) if lo <= hi else (t >= lo or t <= hi)   # wraps midnight
+                    if not ok:
+                        continue
+            out.append((rec, distance))
+        if spatial:
+            out.sort(key=lambda x: (x[1], x[0].get("utc") or ""))
+        else:
+            out.sort(key=lambda x: x[0].get("utc") or "", reverse=True)
+        return out
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Display formatting
+# ─────────────────────────────────────────────────────────────────────────────
+
+def fmt_latlon(lat: float, lon: float, places: int = 4) -> str:
+    return "{:.{p}f}°{}, {:.{p}f}°{}".format(abs(lat), "N" if lat >= 0 else "S",
+                                             abs(lon), "E" if lon >= 0 else "W", p=places)
+
+
+def fmt_when(rec: Dict[str, Any]) -> Tuple[str, str]:
+    """(date line, time line) for a scene, human readable."""
+    def parse(s):
+        try:
+            return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%S")
+        except (TypeError, ValueError):
+            return None
+    utc = parse(rec.get("utc"))
+    if utc is None:
+        return "Capture time unknown", ""
+    local = parse(rec.get("local"))
+    shown = local or utc
+    date_line = shown.strftime("%d %b %Y")
+    parts = ["{} {}".format(shown.strftime("%H:%M"), (rec.get("local_label") or "local") if local else "UTC")]
+    if local:
+        parts.append("{} UTC".format(utc.strftime("%H:%M")))
+    else:
+        ist = parse(rec.get("ist"))
+        if ist:
+            parts.append("{} IST".format(ist.strftime("%H:%M")))
+    return date_line, "  ·  ".join(parts)

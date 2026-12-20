@@ -30,17 +30,25 @@ from qgis.core import QgsMapLayerProxyModel, QgsProject, QgsRasterLayer, QgsVect
 from qgis.gui import QgsMapLayerComboBox
 
 try:
+    from .layer_combo import LayerCombo
     from .collapsible_card import CollapsibleCard
     from .styles import PRIMARY_BUTTON_STYLE, SECONDARY_BUTTON_STYLE
     from .icons import get_icon
     from . import theme
     from ..core.path_manager import PathManager
 except (ImportError, ValueError):
+    from gui.layer_combo import LayerCombo
     from gui.collapsible_card import CollapsibleCard
     from gui.styles import PRIMARY_BUTTON_STYLE, SECONDARY_BUTTON_STYLE
     from gui.icons import get_icon
     from gui import theme
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 RASTER_FORMATS = [("GeoTIFF (.tif)", ".tif")]
@@ -55,24 +63,12 @@ def layer_path(layer) -> str:
         return ""
 
 
-class RasterCombo(QgsMapLayerComboBox):
-    """Raster layer picker restricted to single-band rasters.
-
-    TIPS processes single-band thermal data; multi-band layers are excluded
-    from the list rather than silently using band 1.
-    """
+class RasterCombo(LayerCombo):
+    """Thermal raster picker: every raster is listed, multi-band ones are faded out
+    (TIPS tools work on one thermal band) instead of silently disappearing."""
 
     def __init__(self, parent=None, allow_empty=False):
-        super().__init__(parent)
-        self.setFilters(QgsMapLayerProxyModel.RasterLayer)
-        self.setAllowEmptyLayer(allow_empty)
-        self._refresh_exceptions()
-        QgsProject.instance().layersAdded.connect(self._refresh_exceptions)
-
-    def _refresh_exceptions(self, *_):
-        multi = [l for l in QgsProject.instance().mapLayers().values()
-                 if isinstance(l, QgsRasterLayer) and l.bandCount() > 1]
-        self.setExceptedLayerList(multi)
+        super().__init__(parent, role="thermal", allow_empty=allow_empty)
 
 
 class OutputRow(QWidget):
@@ -119,6 +115,13 @@ class OutputRow(QWidget):
                 path = base + self.ext()
             self.edit.setText(path)
 
+    def resolve_prefix(self, base_name, expected_suffixes):
+        """Prefix (no extension) for tools that write several products."""
+        t = self.edit.text().strip()
+        if t:
+            return os.path.splitext(t)[0]
+        return PathManager.resolve_prefix(self.activity_key, base_name, expected_suffixes)
+
     def resolve(self, base_name, expected_suffixes=None):
         """Explicit path if given, else a collision-free path in the output folder."""
         t = self.edit.text().strip()
@@ -135,6 +138,7 @@ class ToolPage(CollapsibleCard):
 
     run_requested = pyqtSignal(dict)
     TITLE = "Tool"
+    PRESETS = True      # show the Presets menu (pages that only display or draw set False)
 
     def __init__(self, iface, parent=None):
         super().__init__(title=self.TITLE, parent=parent, initially_expanded=False)
@@ -150,6 +154,12 @@ class ToolPage(CollapsibleCard):
         self.form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         lay.addLayout(self.form)
+        if self.PRESETS:
+            try:
+                from .presets import attach_presets
+            except ImportError:
+                from gui.presets import attach_presets
+            attach_presets(self, self.TITLE)
 
     # ── Builders ────────────────────────────────────────────────────────────
 

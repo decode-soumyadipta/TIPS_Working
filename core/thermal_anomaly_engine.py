@@ -161,6 +161,11 @@ def run_thermal_anomaly_detection(
         Dict with ``status``, ``mask_path``, ``vector_path``, ``num_hotspots``
         and ``num_polygons``.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(str(input_path), "anomaly", "Thermal Anomaly Detection")
     in_p = Path(input_path)
     if not in_p.is_file():
         raise FileNotFoundError(f"Input thermal raster not found: {input_path}")

@@ -22,6 +22,10 @@ from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import QComboBox, QGridLayout, QLabel, QMessageBox, QPushButton
 from qgis.core import QgsMapLayerProxyModel, QgsRasterLayer
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 
 try:
     from .collapsible_card import CollapsibleCard
@@ -35,6 +39,12 @@ except (ImportError, ValueError):
     from gui.mask_editor import MaskEditorPanel
     from gui import theme
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class ThermalAnomalyWidget(CollapsibleCard):
@@ -57,8 +67,8 @@ class ThermalAnomalyWidget(CollapsibleCard):
         lbl_input.setStyleSheet(theme.field_label_style())
         layout.addWidget(lbl_input)
 
-        self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_layer, "RasterLayer")
         layout.addWidget(self.combo_layer)
 
         grid = QGridLayout()
@@ -102,10 +112,12 @@ class ThermalAnomalyWidget(CollapsibleCard):
 
         in_path = layer.source().split("|")[0]
         stem = PathManager.sanitize_filename(layer.name() or Path(in_path).stem)
-        subfolder = "ANOMALY_{}".format(stem)
+        name = PathManager.stem("Anomaly", stem, {"balanced": "k2.5", "high_confidence": "k3", "sensitive": "k2"}.get(
+            self.combo_sens.currentData(), ""))
+        subfolder = name
 
         out_mask = PathManager.resolve_output_path(
-            "anomaly", "ANOMALY_MASK_{}".format(stem), ext=".tif", subfolder_name=subfolder
+            "anomaly", name, ext=".tif", subfolder_name=subfolder
         )
         out_shp = os.path.splitext(out_mask)[0] + ".shp"
 

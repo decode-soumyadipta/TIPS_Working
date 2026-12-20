@@ -43,6 +43,12 @@ except (ImportError, ValueError):
     from core import display_engine as de
 
 
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 GRAYSCALE_MODES = [
     ("Off (colour)", QgsHueSaturationFilter.GrayscaleOff),
     ("Grey - luminosity", QgsHueSaturationFilter.GrayscaleLuminosity),
@@ -104,8 +110,7 @@ class LayerDisplayWidget(ToolPage):
         self._loading = False
 
         self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer
-                                    | QgsMapLayerProxyModel.VectorLayer)
+        set_layer_filters(self.combo_layer, "RasterLayer", "VectorLayer")
         self.combo_layer.layerChanged.connect(self._on_layer_changed)
         self.add_row("Layer", self.combo_layer)
 

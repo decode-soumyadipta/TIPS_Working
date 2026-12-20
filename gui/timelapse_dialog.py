@@ -782,7 +782,7 @@ class TimelapseDialog(QDialog):
         fps = self.slider_speed.value()
         out_path = PathManager.resolve_output_path(
             activity_key="timeseries",
-            base_name="TIMELAPSE_{}_{}fps".format(quality, fps),
+            base_name=PathManager.stem("Timelapse", "", str(quality), "{}fps".format(fps)).rstrip("_"),
             ext=".{}".format(fmt),
         )
 

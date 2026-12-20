@@ -545,7 +545,18 @@ def classify_raster(
     n_blocks = max(1, len(blocks))
     class_pixels = np.zeros(n_classes, dtype=np.int64)
 
+    # The palette must be attached before any pixel is written: newer GDAL builds
+    # refuse to change a GeoTIFF's photometric interpretation once data exists.
     try:
+        # Embedded colour table -> the file is self-describing in any GIS.
+        ct = gdal.ColorTable()
+        ct.SetColorEntry(0, (0, 0, 0, 0))
+        for c in range(n_classes):
+            r, g, b = colors[c]
+            ct.SetColorEntry(c + 1, (int(r), int(g), int(b), 255))
+        out_band.SetRasterColorTable(ct)
+        out_band.SetRasterColorInterpretation(gdal.GCI_PaletteIndex)
+
         for i, (xo, yo, xs, ys) in enumerate(blocks):
             if is_cancelled and is_cancelled():
                 raise RuntimeError("Classification cancelled by operator.")
@@ -567,15 +578,6 @@ def classify_raster(
 
             if i % 8 == 0:
                 _emit(10.0 + 80.0 * i / n_blocks, "Classifying block {}/{}...".format(i + 1, n_blocks))
-
-        # Embedded colour table -> the file is self-describing in any GIS.
-        ct = gdal.ColorTable()
-        ct.SetColorEntry(0, (0, 0, 0, 0))
-        for c in range(n_classes):
-            r, g, b = colors[c]
-            ct.SetColorEntry(c + 1, (int(r), int(g), int(b), 255))
-        out_band.SetRasterColorTable(ct)
-        out_band.SetRasterColorInterpretation(gdal.GCI_PaletteIndex)
 
         # Class labels as the band's category names, so the legend is carried
         # with the file rather than living only in this session.

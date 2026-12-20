@@ -12,8 +12,10 @@ with the input palette fitted to the actual output extrema.
 from __future__ import annotations
 try:
     from .ranges import stats_for, fit_legend
+    from ..core.units import ensure_label
 except ImportError:
     from gui.ranges import stats_for, fit_legend
+    from core.units import ensure_label
 
 
 import os
@@ -52,6 +54,10 @@ class LayerLoader(object):
         if not path or not os.path.exists(path):
             return None
         name = name or os.path.splitext(os.path.basename(path))[0]
+        try:
+            ensure_label(path)
+        except Exception:
+            pass
         layer = QgsRasterLayer(path, name)
         if not layer.isValid():
             return None

@@ -42,6 +42,7 @@ block by block, so scene size is bounded by disk rather than memory.
 from __future__ import annotations
 
 import ast
+import sys
 import os
 import math
 import operator
@@ -165,7 +166,7 @@ def parse(expr: str) -> ast.Expression:
             continue
         if isinstance(node, (ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare)):
             continue
-        if isinstance(node, ast.Num if hasattr(ast, "Num") else ast.Constant):
+        if sys.version_info < (3, 8) and isinstance(node, ast.Num):
             continue
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
             continue
@@ -215,7 +216,7 @@ def _eval(node, env):
         return _eval(node.body, env)
     if isinstance(node, ast.Constant):
         return float(node.value)
-    if hasattr(ast, "Num") and isinstance(node, ast.Num):
+    if sys.version_info < (3, 8) and isinstance(node, ast.Num):
         return float(node.n)
     if isinstance(node, ast.Name):
         key = node.id

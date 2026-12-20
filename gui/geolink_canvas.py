@@ -61,6 +61,12 @@ except (ImportError, ValueError):
     from gui.styles import GLOBAL_QSS
 
 
+try:
+    from .qgis_compat import make_field
+except (ImportError, ValueError):
+    from gui.qgis_compat import make_field
+
+
 class CanvasLeaveEventFilter(QObject):
     """Detects when mouse leaves a canvas to hide the crosshair marker."""
     def __init__(self, on_leave_callback, parent=None):
@@ -423,9 +429,9 @@ class GeolinkDualWindow(QDialog):
         vlayer = QgsVectorLayer(f"Point?crs={crs_auth}", self.LAYER_POINTS_NAME, "memory")
         pr = vlayer.dataProvider()
         pr.addAttributes([
-            QgsField("id", QVariant.Int),
-            QgsField("geo_x", QVariant.Double),
-            QgsField("geo_y", QVariant.Double)
+            make_field("id", "Int"),
+            make_field("geo_x", "Double"),
+            make_field("geo_y", "Double")
         ])
         vlayer.updateFields()
 

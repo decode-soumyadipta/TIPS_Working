@@ -6,13 +6,20 @@ from qgis.PyQt.QtWidgets import (QComboBox, QDoubleSpinBox, QLabel, QInputDialog
                                  QWidget, QHBoxLayout)
 from qgis.core import QgsMapLayerProxyModel, QgsGeometry
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from .tool_base import ToolPage, RasterCombo, OutputRow, layer_path
 from .canvas_tools import GeometryDrawTool, CanvasToolSession, to_crs
+from .aoi_overlay import AoiBar, AoiOverlay
 from .ranges import stats_for
 try:
     from ..core.thermal_jobs import process
+    from ..core.path_manager import PathManager
 except ImportError:
     from core.thermal_jobs import process
+    from core.path_manager import PathManager
 
 
 def number(value, lo, hi, decimals=3):
@@ -32,25 +39,75 @@ def choices(items):
 
 
 class ProfilePage(ToolPage):
+    """Inspect values along a line. Read-only: no threshold, no k multiplier.
+
+    The k-sigma threshold profile lives in the Activity Mask tool only.
+    """
+    PRESETS = False
     TITLE = "Draw Thermal Profile"
 
-    def __init__(self, iface, activity):
+    def __init__(self, iface, activity=None):
         super().__init__(iface)
         self.combo = self.add_row("Thermal raster", RasterCombo(self))
-        self.activity = activity
+        self.activity = activity      # kept for call-compatibility; not used
+        self.tool = None
+        self.dialog = None
         self.add_run_button("Draw thermal profile", self.draw, "chart")
-        self.set_status("Drag a line on the map. Applying a threshold updates Activity Mask.")
+        self.set_status("Drag a line on the map to read the values along it. "
+                        "Hover the curve to see each value on the map.")
+
+    def _layer(self):
+        layer = self.combo.currentLayer()
+        return layer if layer is not None and layer.isValid() else None
 
     def draw(self):
-        self.activity.combo_layer.setLayer(self.combo.currentLayer())
-        self.activity._on_draw_profile_clicked()
+        if self._layer() is None:
+            self.warn("Select a thermal raster first.")
+            return
+        from .thermal_inspect import ThermalInspectTool
+        canvas = self.iface.mapCanvas()
+        self.tool = ThermalInspectTool(canvas, self._layer)
+        self.tool.profile_extracted.connect(self._show)
+        self.tool.error_occurred.connect(
+            lambda msg: self.iface.messageBar().pushWarning("TIPS Profile", msg))
+        canvas.setMapTool(self.tool)
+        self.set_status("Click and drag across the area you want to inspect.")
+
+    def _show(self, distances, values, mu, sigma, unit, map_points):
+        from .thermal_inspect import ThermalInspectDialog
+        canvas = self.iface.mapCanvas()
+        try:
+            canvas.unsetMapTool(self.tool)
+        except Exception:
+            pass
+        layer = self._layer()
+        if self.dialog is not None:
+            try:
+                self.dialog.close()
+            except RuntimeError:
+                pass
+        self.dialog = ThermalInspectDialog(
+            distances, values, unit, canvas=canvas, map_points=map_points,
+            layer_name=layer.name() if layer else "", parent=self.iface.mainWindow())
+        self.dialog.show()
+        self.set_status("Drag another line to inspect a different place.")
+
+
+class _FixedChoice:
+    """Stands in for a method drop-down when only one method is offered."""
+
+    def __init__(self, key):
+        self._key = key
+
+    def currentData(self):
+        return self._key
 
 
 class ThermalPage(ToolPage):
     def __init__(self, iface, mode):
         self.mode = mode
         self.TITLE = {"noise":"Noise Reduction","contrast":"Adaptive Contrast",
-                      "open":"Open Thermal Data","aoi":"AOI Emissivity Correction"}[mode]
+                      "open":"Load Open-Source Thermal Data","aoi":"AOI Emissivity Correction"}[mode]
         super().__init__(iface)
         self.combo = self.add_row("Input raster", RasterCombo(self))
         if mode == "aoi":
@@ -59,12 +116,16 @@ class ThermalPage(ToolPage):
             self.setup_product()
         else:
             noise = mode == "noise"
-            self.method = self.add_row("Method", choices(
-                [("Guided filter","guided"),("Median · 3 × 3","median")] if noise else
-                [("CLAHE","clahe"),("Local standardization","local")]))
-            self.note("Guided filtering smooths noise while retaining edges. Use median for isolated spikes. "
-                      "Use the original raster for measurements." if noise else
-                      "Creates a display index from 0 to 1. Use the original raster for temperatures.")
+            if noise:
+                self.method = self.add_row("Method", choices(
+                    [("Guided filter","guided"),("Median · 3 × 3","median")]))
+            else:
+                # Low-contrast scenes: CLAHE is the one method offered; it runs without a choice.
+                self.method = _FixedChoice("clahe")
+            self.note("Guided filtering keeps edges while smoothing noise. Median removes isolated spikes. "
+                      "Measure on the original raster." if noise else
+                      "Brings out detail in low-contrast scenes (CLAHE). The result stays in the original unit and "
+                      "inside the original value range, blended 50% with the original; measure on the original raster.")
             self.strength = self.advanced_row("Noise σ in input units" if noise else "Strength",
                                               number(.5 if noise else 2,.001,100))
             if noise:
@@ -88,7 +149,7 @@ class ThermalPage(ToolPage):
             ("Decoded LST · Kelvin","kelvin"),
             ("Other LST · metadata values","packed")]))
         self.hint = self.note("")
-        self.qa = self.add_row("Quality (optional)",RasterCombo(self,allow_empty=True))
+        self.qa = self.add_row("Quality (optional)",LayerCombo(self,role="any",allow_empty=True))
         self.qa.setLayer(None)
         self.extra = [self.add_row(label,number(val,-1e9,1e9,8)) for label,val in
                       [("K per DN",1),("Offset in K",0),("First valid DN",1),("Last valid DN",65535)]]
@@ -118,15 +179,18 @@ class ThermalPage(ToolPage):
         self.add_widget(w)
 
     def setup_aoi(self):
-        self.note("Use brightness temperature only. This single-wavelength estimate ignores atmospheric path and reflected radiance. Outside the AOI is NoData.")
+        self.note("Brightness temperature only. Ignores atmosphere and reflected radiance. Outside the AOI is NoData.")
         self.input_unit = self.add_row("Input unit",choices([("Kelvin","K"),("Celsius","C")]))
         self.wave = self.add_row("Effective λ (µm)",number(0,0,20))
         self.wave.setSpecialValueText("Enter wavelength")
-        self.note("Match λ to your sensor. 10.9 µm is a Landsat B10 example. Material values are approximate longwave examples.")
+        self.note("Match λ to your sensor (Landsat B10: 10.9 µm; mid-wave: about 3.5-4 µm). The library picks the matching window.")
         self.session = CanvasToolSession(self.iface)
         self.area = None
         self.buttons(("Draw polygon",self.draw),("Use selection",self.selected))
         self.area_note = self.note("Draw and right-click to finish, or select polygons in the active layer.")
+        self.overlay = AoiOverlay(self.iface.mapCanvas())
+        self.aoi_bar = AoiBar(self.overlay, self.clear_area, "Show AOI on map", self)
+        self.add_widget(self.aoi_bar)
         self.presets = json.loads(QSettings().value("TIPS/materials_v1",
             '{"Water":0.99,"Vegetation":0.98,"Concrete":0.94,"Asphalt":0.95}'))
         self.material = self.add_row("Material",QComboBox())
@@ -134,7 +198,18 @@ class ThermalPage(ToolPage):
         self.material.currentTextChanged.connect(self.choose)
         self.eps.valueChanged.connect(self.mark_custom)
         self.refresh()
-        self.buttons(("Save as preset",self.save),("Delete preset",self.delete))
+        self.buttons(("Library…",self.open_library),("Save as preset",self.save),("Delete preset",self.delete))
+
+    def open_library(self):
+        try:
+            from .emissivity_library_dialog import EmissivityLibraryDialog
+        except ImportError:
+            from gui.emissivity_library_dialog import EmissivityLibraryDialog
+        dlg = EmissivityLibraryDialog(self.wave.value(),self)
+        if dlg.exec_() and dlg.chosen:
+            material,value = dlg.chosen
+            self.eps.setValue(value)
+            self.area_note.setText("{}: emissivity {:.2f}".format(material.name,value))
 
     def mark_custom(self,value):
         if value != self.presets.get(self.material.currentText()):
@@ -162,8 +237,15 @@ class ThermalPage(ToolPage):
         QSettings().setValue("TIPS/materials_v1",json.dumps(self.presets))
         self.refresh()
 
+    def clear_area(self):
+        self.area = None
+        self.overlay.clear()
+        self.area_note.setText("Draw and right-click to finish, or select polygons in the active layer.")
+
     def draw(self):
         self.area = None
+        self.overlay.clear()
+        self.aoi_bar.refresh()
         tool = GeometryDrawTool(self.iface.mapCanvas(),"polygon")
         tool.geometry_finished.connect(self.accept_area)
         self.session.start(tool)
@@ -181,7 +263,22 @@ class ThermalPage(ToolPage):
         if g.isEmpty() or not g.isGeosValid():
             return self.warn("Invalid polygon. Draw again.")
         self.area = (QgsGeometry(g),crs)
+        self.overlay.set_areas([self.area])
+        self.aoi_bar.refresh()
         self.area_note.setText("Area ready · {:.6g} square map units".format(g.area()))
+
+    def _out_name(self, layer, key):
+        stem = layer.name()
+        P = PathManager
+        if key == "guided":
+            return P.stem("Noise-guided", stem, "s" + P.num(self.strength.value(), 3))
+        if key == "median":
+            return P.stem("Noise-median", stem, "3x3")
+        if key == "clahe":
+            return P.stem("Contrast-clahe", stem, "s" + P.num(self.strength.value()))
+        if key == "aoi":
+            return P.stem("Emissivity", stem, "e" + P.num(self.eps.value(), 3), "w" + P.num(self.wave.value()))
+        return P.stem("Celsius" if self.unit.currentData() == "C" else "Kelvin", stem, key)
 
     def run(self):
         layer = self.combo.currentLayer()
@@ -190,14 +287,14 @@ class ThermalPage(ToolPage):
         key = "aoi" if self.mode=="aoi" else self.method.currentData()
         try:
             options = dict(input=layer_path(layer),method=key,
-                           output=self.out.resolve(("DISPLAY_" if self.mode=="contrast" else "")+key+"_"+os.path.splitext(os.path.basename(layer_path(layer)))[0]))
+                           output=self.out.resolve(self._out_name(layer,key)))
             if self.mode in ("aoi","open"):
                 options.update(unit=self.unit.currentData())
             if self.mode == "aoi":
                 if not self.area or not layer.crs().isValid() or not self.area[1].isValid():
                     return self.warn("Set an AOI and check both coordinate systems.")
                 if self.wave.value()<2:
-                    return self.warn("Enter the effective thermal wavelength from your sensor metadata.")
+                    return self.warn("Enter the sensor's thermal wavelength: 2 µm or more (for example 3.9 or 10.9).")
                 geom = to_crs(*self.area,layer.crs())
                 options.update(geometry=json.loads(geom.asJson(15)),epsilon=self.eps.value(),
                                wave=self.wave.value(),input_unit=self.input_unit.currentData())

@@ -34,7 +34,7 @@ from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QButtonGroup, QGridLayout, QInputDialog, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
     QHBoxLayout, QHeaderView,
     QLabel, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-    QWidget,
+    QGroupBox, QLineEdit, QWidget,
 )
 from qgis.core import (
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea, QgsFeature, QgsField,
@@ -44,11 +44,15 @@ from qgis.core import (
     QgsTextBufferSettings, QgsTextFormat, QgsUnitTypes, QgsVectorLayerSimpleLabeling,
     QgsWkbTypes,
 )
-from qgis.gui import QgsColorButton, QgsMapLayerComboBox, QgsVertexMarker
+from qgis.gui import QgsColorButton, QgsMapLayerComboBox, QgsRubberBand, QgsVertexMarker
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 
 try:
     from .tool_base import ToolPage, RasterCombo, OutputRow, VECTOR_FORMATS, layer_path
-    from .canvas_tools import CanvasToolSession, ClickTool, GeometryDrawTool, to_crs
+    from .canvas_tools import CanvasToolSession, ClickTool, GeometryDrawTool, SelectMoveTool, to_crs
     from .plot_widget import PlotWidget
     from .icons import get_icon
     from . import theme
@@ -57,7 +61,7 @@ try:
     from ..core.metadata_reader import read_acquisition_info
 except (ImportError, ValueError):
     from gui.tool_base import ToolPage, RasterCombo, OutputRow, VECTOR_FORMATS, layer_path
-    from gui.canvas_tools import CanvasToolSession, ClickTool, GeometryDrawTool, to_crs
+    from gui.canvas_tools import CanvasToolSession, ClickTool, GeometryDrawTool, SelectMoveTool, to_crs
     from gui.plot_widget import PlotWidget
     from gui.icons import get_icon
     from gui import theme
@@ -67,6 +71,12 @@ except (ImportError, ValueError):
 
 
 # Distinct, colour-blind-considerate palette (Tableau 20 ordering).
+try:
+    from .qgis_compat import label_placement_over_point, make_field, set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import label_placement_over_point, make_field, set_layer_filters
+
+
 UNIQUE_COLORS = [
     (31, 119, 180), (255, 127, 14), (44, 160, 44), (214, 39, 40), (148, 103, 189), (140, 86, 75),
     (227, 119, 194), (127, 127, 127), (188, 189, 34), (23, 190, 207), (174, 199, 232), (255, 187, 120),
@@ -162,7 +172,7 @@ class LabelDrag(QObject):
             self.drag[-1].deleteLater()
             self.drag = None
         if self.cursor is not None:
-            view.setCursor(self.cursor)
+            view.unsetCursor()          # hand the cursor back to whichever map tool is active
             self.cursor = None
 
     def eventFilter(self, view, e):
@@ -179,6 +189,9 @@ class LabelDrag(QObject):
 
     def handle(self,view,e):
         layer = self.page._layers.get("text")
+        if getattr(self.page, "_select_active", False):
+            self.reset(view)
+            return False
         if layer is None or (e.type()==QEvent.Leave and not self.drag):
             self.reset(view)
             return False
@@ -218,7 +231,7 @@ class LabelDrag(QObject):
             self.reset(view)
             return False
         if self.cursor is None:
-            self.cursor = view.cursor()
+            self.cursor = True
         view.setCursor(Qt.OpenHandCursor)
         if e.type()==QEvent.MouseButtonPress:
             f = layer.getFeature(hit.featureId)
@@ -237,6 +250,7 @@ class LabelDrag(QObject):
 
 
 class DrawFeaturesWidget(ToolPage):
+    PRESETS = False
     """Draws points, lines, polygons, rectangles, arrows and text labels.
 
     Every drawn feature carries its own colour (``color`` field, "r,g,b,a"),
@@ -264,8 +278,13 @@ class DrawFeaturesWidget(ToolPage):
         self._drag_filter = LabelDrag(self)
         self._history = []
         self._kind_rgba = {}
+        self._sel = None
+        self._sel_band = None
+        self._select_active = False
+        self._syncing = False
+        self.session.on_external_stop = self._external_stop
 
-        self.combo_crs = RasterCombo(self, allow_empty=True)
+        self.combo_crs = LayerCombo(self, role="any", allow_empty=True)
         self.combo_crs.setToolTip("New layers use this raster's CRS (project CRS when empty)")
         self.add_row("CRS of", self.combo_crs)
 
@@ -277,7 +296,8 @@ class DrawFeaturesWidget(ToolPage):
         ml.setSpacing(4)
         modes = (("point", "Point", "target"), ("line", "Line", "edit"),
                  ("polygon", "Polygon", "layers"), ("rectangle", "Rectangle", "crosshair"),
-                 ("arrow", "Arrow", "arrow"), ("text", "Text", "text"))
+                 ("arrow", "Arrow", "arrow"), ("text", "Text", "text"),
+                 ("select", "Select / move", "move"))
         self.mode_buttons = {}
         for i, (key, label, icon) in enumerate(modes):
             b = self.secondary_button(label, lambda _c=False, k=key: self._start(k), icon)
@@ -287,9 +307,8 @@ class DrawFeaturesWidget(ToolPage):
             ml.addWidget(b, i // 3, i % 3)
         self.add_row("Draw", mw)
 
-        hint = QLabel("Left click adds vertices. Right click or double click finishes. "
-                      "Arrow: the head is at the last vertex. Text: click where the label goes. "
-                      "Backspace undoes a vertex, Esc cancels.", self)
+        hint = QLabel("Click to add vertices; right-click finishes. Select / move: click a drawing, "
+                      "drag it to move, Delete removes it.", self)
         hint.setWordWrap(True)
         hint.setStyleSheet(theme.hint_style())
         self.form.addRow(hint)
@@ -350,7 +369,35 @@ class DrawFeaturesWidget(ToolPage):
         tl.addWidget(self.chk_box)
         self.add_row("Text", tw)
 
+        self.sel_box = QGroupBox("Selected drawing", self)
+        sl = QGridLayout(self.sel_box)
+        sl.setContentsMargins(8, 8, 8, 8)
+        sl.setVerticalSpacing(6)
+        self.sel_title = QLabel("Nothing selected", self)
+        self.sel_title.setStyleSheet(theme.hint_style())
+        sl.addWidget(self.sel_title, 0, 0, 1, 2)
+        self.sel_text = QLineEdit(self)
+        self.sel_text.setPlaceholderText("Label text")
+        self.sel_text.textEdited.connect(self._sel_text_changed)
+        sl.addWidget(self.sel_text, 1, 0, 1, 2)
+        sl.addWidget(QLabel("Colour", self), 2, 0)
+        self.sel_color = QgsColorButton(self)
+        self.sel_color.setAllowOpacity(True)
+        self.sel_color.colorChanged.connect(self._sel_color_changed)
+        sl.addWidget(self.sel_color, 2, 1)
+        self.sel_size_label = QLabel("Width", self)
+        sl.addWidget(self.sel_size_label, 3, 0)
+        self.sel_size = QDoubleSpinBox(self)
+        self.sel_size.valueChanged.connect(self._sel_size_changed)
+        sl.addWidget(self.sel_size, 3, 1)
+        self.sel_delete = self.secondary_button("Delete", self._delete_selected, "trash")
+        sl.addWidget(self.sel_delete, 4, 0, 1, 2)
+        sl.setColumnStretch(1, 1)
+        self.add_widget(self.sel_box)
+        self._fill_selection_panel(None)
+
         self.table = _table(self, ["Layer", "ID", "Name / Text", "Colour", "Remark", "Length / Area"], 160)
+        self.table.itemSelectionChanged.connect(self._table_selected)
         self.table.itemChanged.connect(self._on_edit)
         self.add_widget(self.table)
 
@@ -388,6 +435,15 @@ class DrawFeaturesWidget(ToolPage):
             expr = "set_color_part({}, 'alpha', {})".format(expr, int(alpha))
         return QgsProperty.fromExpression(expr)
 
+    @staticmethod
+    def _size_prop(layer, default, mult=1.0):
+        """Data-defined size: the feature's own ``size``, else the tool default."""
+        if layer.fields().indexOf("size") >= 0:
+            expr = 'coalesce("size", {}) * {}'.format(default, mult)
+        else:
+            expr = "{}".format(default * mult)
+        return QgsProperty.fromExpression(expr)
+
     def _apply_symbology(self, layer, kind):
         """Styles one drawing layer; colours come from each feature's ``color``."""
         rgba = _rgba(self._color(kind))
@@ -402,10 +458,12 @@ class DrawFeaturesWidget(ToolPage):
             sl.setDataDefinedProperty(QgsSymbolLayer.PropertyFillColor,
                                       self._color_prop(layer, rgba, alpha=60))
             sl.setDataDefinedProperty(QgsSymbolLayer.PropertyStrokeColor, own)
+            sl.setDataDefinedProperty(QgsSymbolLayer.PropertyStrokeWidth, self._size_prop(layer, width))
         elif kind == "line":
             sym = QgsLineSymbol.createSimple({"line_color": rgba, "line_width": str(width),
                                               "capstyle": "round", "joinstyle": "round"})
             sym.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.PropertyStrokeColor, own)
+            sym.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.PropertyStrokeWidth, self._size_prop(layer, width))
         elif kind == "arrow":
             arrow = QgsArrowSymbolLayer.create({
                 "arrow_width": str(width), "arrow_start_width": str(width),
@@ -416,6 +474,10 @@ class DrawFeaturesWidget(ToolPage):
                                                "outline_width": "0.2", "style": "solid"})
             fill.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.PropertyFillColor, own)
             arrow.setSubSymbol(fill)
+            for prop, mult in ((QgsSymbolLayer.PropertyArrowWidth, 1.0), (QgsSymbolLayer.PropertyArrowStartWidth, 1.0),
+                               (QgsSymbolLayer.PropertyArrowHeadLength, 3.0),
+                               (QgsSymbolLayer.PropertyArrowHeadThickness, 1.6)):
+                arrow.setDataDefinedProperty(prop, self._size_prop(layer, width, mult))
             sym = QgsLineSymbol()
             sym.deleteSymbolLayer(0)
             sym.appendSymbolLayer(arrow)
@@ -431,6 +493,8 @@ class DrawFeaturesWidget(ToolPage):
                                                 "size": str(max(1.0, width * 2.25)),
                                                 "outline_width": "0.6"})
             sym.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.PropertyFillColor, own)
+            sym.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.PropertySize,
+                                                      self._size_prop(layer, width, 2.25))
         layer.setRenderer(QgsSingleSymbolRenderer(sym))
         layer.triggerRepaint()
 
@@ -468,7 +532,7 @@ class DrawFeaturesWidget(ToolPage):
 
         s = QgsPalLayerSettings()
         s.fieldName = "text" if layer.fields().indexOf("text") >= 0 else "name"
-        s.placement = QgsPalLayerSettings.OverPoint
+        s.placement = label_placement_over_point()
         try:
             s.displayAll = True          # never hide a label the user placed
         except AttributeError:
@@ -476,6 +540,9 @@ class DrawFeaturesWidget(ToolPage):
         s.setFormat(fmt)
         props = s.dataDefinedProperties()
         props.setProperty(QgsPalLayerSettings.Color, self._color_prop(layer, rgba))
+        if layer.fields().indexOf("size") >= 0:
+            props.setProperty(QgsPalLayerSettings.Size,
+                              QgsProperty.fromExpression('coalesce("size", {})'.format(size)))
         s.setDataDefinedProperties(props)
         return s
 
@@ -564,10 +631,10 @@ class DrawFeaturesWidget(ToolPage):
         lyr = QgsVectorLayer("{}?crs={}".format(self._GEOM[kind], self._target_crs().authid() or "EPSG:4326"),
                              self.LAYER_NAMES[kind], "memory")
         pr = lyr.dataProvider()
-        pr.addAttributes([QgsField("id", QVariant.Int), QgsField("name", QVariant.String),
-                          QgsField("text", QVariant.String), QgsField("color", QVariant.String),
-                          QgsField("remark", QVariant.String), QgsField("length_m", QVariant.Double),
-                          QgsField("area_m2", QVariant.Double)])
+        pr.addAttributes([make_field("id", "Int"), make_field("name", "String"),
+                          make_field("text", "String"), make_field("color", "String"),
+                          make_field("remark", "String"), make_field("length_m", "Double"),
+                          make_field("area_m2", "Double"), make_field("size", "Double")])
         lyr.updateFields()
         self._apply_symbology(lyr, kind)
         QgsProject.instance().addMapLayer(lyr)
@@ -579,6 +646,18 @@ class DrawFeaturesWidget(ToolPage):
         return lyr
 
     def _start(self, mode):
+        self._select_active = mode == "select"
+        if mode == "select":
+            tool = SelectMoveTool(self.iface.mapCanvas(), self)
+            tool.selected.connect(self.select_feature)
+            tool.delete_requested.connect(self._delete_selected)
+            self.session.start(tool)
+            btn = self.mode_buttons.get(mode)
+            if btn is not None and not btn.isChecked():
+                btn.setChecked(True)
+            self.set_status("Click a drawing to select it. Drag to move.")
+            return
+        self.select_feature(None)
         kind = "polygon" if mode == "rectangle" else mode
         tool = GeometryDrawTool(self.iface.mapCanvas(), mode, self._color(kind))
         tool.geometry_finished.connect(lambda g, crs, m=mode: self._on_geometry(m, g, crs))
@@ -589,7 +668,19 @@ class DrawFeaturesWidget(ToolPage):
             btn.setChecked(True)
         self.set_status("Drawing {}.".format(mode))
 
+    def _external_stop(self):
+        """The user picked another map tool (Pan, Zoom, ...): leave drawing mode."""
+        self._select_active = False
+        self.select_feature(None)
+        self.mode_group.setExclusive(False)
+        for b in self.mode_group.buttons():
+            b.setChecked(False)
+        self.mode_group.setExclusive(True)
+        self.set_status("")
+
     def _stop(self):
+        self._select_active = False
+        self.select_feature(None)
         self.session.stop()
         btn = self.mode_group.checkedButton()
         if btn is not None:
@@ -694,6 +785,234 @@ class DrawFeaturesWidget(ToolPage):
             return
         self._refresh_canvas()
 
+    # ── Selection, move and per-drawing edits ───────────────────────────────
+
+    #: Lower number wins when several drawings are within reach of a click.
+    _PICK_ORDER = ("text", "point", "arrow", "line", "polygon")
+
+    def _canvas_crs(self):
+        return self.iface.mapCanvas().mapSettings().destinationCrs()
+
+    def _geom_canvas(self, key):
+        kind, fid = key
+        lyr = self._layers.get(kind)
+        if lyr is None:
+            return None
+        try:
+            feat = lyr.getFeature(fid)
+            if not feat.isValid():
+                return None
+            return to_crs(feat.geometry(), lyr.crs(), self._canvas_crs())
+        except RuntimeError:
+            return None
+
+    def hit(self, pt, tol):
+        """Key of the drawing under ``pt`` (canvas CRS), preferring what is nearest."""
+        probe = QgsGeometry.fromPointXY(pt)
+        best, best_key = None, None
+        text_hits = set()
+        results = getattr(self.iface.mapCanvas(), "labelingResults", lambda *a: None)()
+        tl = self._layers.get("text")
+        if results is not None and tl is not None:
+            try:
+                text_hits = {l.featureId for l in results.labelsAtPosition(pt) if l.layerID == tl.id()}
+            except Exception:
+                text_hits = set()
+        for kind in self._PICK_ORDER:
+            lyr = self._layers.get(kind)
+            if lyr is None:
+                continue
+            try:
+                feats = list(lyr.getFeatures())
+            except RuntimeError:
+                continue
+            for f in feats:
+                g = to_crs(f.geometry(), lyr.crs(), self._canvas_crs())
+                if g.isNull():
+                    continue
+                if kind == "text" and f.id() in text_hits:
+                    d = 0.0
+                else:
+                    d = g.distance(probe)
+                    if kind == "polygon" and g.contains(probe):
+                        d = tol * 0.9          # inside the fill: weaker than a nearby line or point
+                if d <= tol and (best is None or d < best):
+                    best, best_key = d, (kind, f.id())
+        return best_key
+
+    def preview_geometry(self, key, dx, dy):
+        g = self._geom_canvas(key)
+        if g is None:
+            return None
+        g.translate(dx, dy)
+        return g
+
+    def move(self, key, dx, dy):
+        """Commit a drag: shift the drawing by (dx, dy) canvas units."""
+        kind, fid = key
+        lyr = self._layers.get(kind)
+        g = self._geom_canvas(key)
+        if lyr is None or g is None:
+            return
+        old = QgsGeometry(lyr.getFeature(fid).geometry())
+        g.translate(dx, dy)
+        new = to_crs(g, self._canvas_crs(), lyr.crs())
+        if not lyr.dataProvider().changeGeometryValues({fid: new}):
+            self.set_status("Could not move this drawing.")
+            return
+        self._history.append(("move", kind, fid, old))
+        lyr.updateExtents()
+        lyr.triggerRepaint()
+        self._refresh_canvas()
+        self._refresh_row_position(kind, fid)
+        self._show_selection()
+
+    def _refresh_row_position(self, kind, fid):
+        lyr = self._layers.get(kind)
+        r = self._row_of(kind, fid)
+        if lyr is None or r < 0 or kind in ("line", "arrow", "polygon"):
+            return
+        p = lyr.getFeature(fid).geometry().asPoint()
+        self.table.blockSignals(True)
+        self.table.setItem(r, 5, _ro("{:.6f}, {:.6f}".format(p.x(), p.y())))
+        self.table.blockSignals(False)
+
+    def _show_selection(self):
+        if self._sel_band is not None:
+            self.iface.mapCanvas().scene().removeItem(self._sel_band)
+            self._sel_band = None
+        if self._sel is None:
+            return
+        g = self._geom_canvas(self._sel)
+        if g is None or g.isNull():
+            return
+        band = QgsRubberBand(self.iface.mapCanvas(), g.type())
+        band.setColor(QColor(233, 176, 78, 230))
+        band.setFillColor(QColor(233, 176, 78, 50))
+        band.setWidth(3)
+        if g.type() == QgsWkbTypes.PointGeometry:
+            band.setIcon(QgsRubberBand.ICON_CIRCLE)
+            band.setIconSize(16)
+        band.setToGeometry(g, QgsCoordinateReferenceSystem())
+        self._sel_band = band
+
+    def select_feature(self, key):
+        """Select a drawing (or None). Updates the map highlight, the panel and the table."""
+        if key is not None:
+            lyr = self._layers.get(key[0])
+            try:
+                if lyr is None or not lyr.getFeature(key[1]).isValid():
+                    key = None
+            except RuntimeError:
+                key = None
+        self._sel = key
+        self._show_selection()
+        self._fill_selection_panel(key)
+        self.table.blockSignals(True)
+        self.table.clearSelection()
+        if key is not None:
+            r = self._row_of(*key)
+            if r >= 0:
+                self.table.selectRow(r)
+        self.table.blockSignals(False)
+
+    def _table_selected(self):
+        rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
+        if not rows:
+            return
+        item = self.table.item(rows[0].row(), 2)
+        key = item.data(Qt.UserRole) if item is not None else None
+        if key and key != self._sel:
+            self._sel = tuple(key)
+            self._show_selection()
+            self._fill_selection_panel(self._sel)
+
+    def _fill_selection_panel(self, key):
+        self._syncing = True
+        try:
+            on = key is not None
+            for w in (self.sel_text, self.sel_color, self.sel_size, self.sel_delete):
+                w.setEnabled(on)
+            if not on:
+                self.sel_title.setText("Nothing selected")
+                self.sel_text.setVisible(False)
+                self.sel_size.setValue(self.sel_size.minimum())
+                return
+            kind, fid = key
+            feat = self._layers[kind].getFeature(fid)
+            self.sel_title.setText("{} · {}".format(kind.capitalize(), feat["name"] or fid))
+            self.sel_text.setVisible(kind == "text")
+            self.sel_text.setText(str(feat["text"] or ""))
+            self.sel_color.setColor(_qcolor(feat["color"]) or self._color(kind))
+            if kind == "text":
+                self.sel_size_label.setText("Font size")
+                self.sel_size.setRange(4.0, 96.0)
+                self.sel_size.setDecimals(0)
+                self.sel_size.setSuffix(" pt")
+                default = self.spin_text.value()
+            else:
+                self.sel_size_label.setText("Point size" if kind == "point" else "Width")
+                self.sel_size.setRange(0.5, 20.0)
+                self.sel_size.setDecimals(1)
+                self.sel_size.setSuffix(" mm")
+                default = self._size()
+            size = feat["size"] if "size" in [f.name() for f in feat.fields()] else None
+            self.sel_size.setValue(float(size) if size not in (None, "") and not str(size) == "NULL" else default)
+        finally:
+            self._syncing = False
+
+    def _sel_set(self, changes):
+        if self._sel is None:
+            return None
+        kind, fid = self._sel
+        lyr = self._layers.get(kind)
+        if lyr is None:
+            return None
+        idx = {lyr.fields().indexOf(k): v for k, v in changes.items() if lyr.fields().indexOf(k) >= 0}
+        lyr.dataProvider().changeAttributeValues({fid: idx})
+        lyr.triggerRepaint()
+        self._refresh_canvas()
+        return kind, fid
+
+    def _sel_color_changed(self, color):
+        if self._syncing or self._sel is None:
+            return
+        self._sel_set({"color": _rgba(color)})
+        self._set_row_color(self._sel[0], self._sel[1], _rgba(color))
+
+    def _sel_size_changed(self, value):
+        if self._syncing or self._sel is None:
+            return
+        self._sel_set({"size": float(value)})
+        self._show_selection()
+
+    def _sel_text_changed(self, text):
+        if self._sel is None or self._sel[0] != "text":
+            return
+        self._sel_set({"text": text, "name": text})
+        r = self._row_of(*self._sel)
+        if r >= 0:
+            self.table.blockSignals(True)
+            self.table.item(r, 2).setText(text)
+            self.table.blockSignals(False)
+        self.sel_title.setText("Text · {}".format(text))
+
+    def _delete_selected(self):
+        if self._sel is None:
+            return
+        kind, fid = self._sel
+        lyr = self._layers.get(kind)
+        self.select_feature(None)
+        if lyr is not None:
+            lyr.dataProvider().deleteFeatures([fid])
+            lyr.updateExtents()
+            lyr.triggerRepaint()
+            self._refresh_canvas()
+        r = self._row_of(kind, fid)
+        if r >= 0:
+            self.table.removeRow(r)
+        self._history = [h for h in self._history if h[:2] != (kind, fid) and not (h[0] == "move" and h[1:3] == (kind, fid))]
+
     def _on_edit(self, item):
         key_item = self.table.item(item.row(), 2)
         key = key_item.data(Qt.UserRole) if key_item is not None else None
@@ -718,7 +1037,21 @@ class DrawFeaturesWidget(ToolPage):
     def _undo(self):
         if not self._history:
             return
-        kind, fid = self._history.pop()
+        entry = self._history.pop()
+        if entry[0] == "move":
+            _tag, kind, fid, old = entry
+            lyr = self._layers.get(kind)
+            if lyr is not None:
+                lyr.dataProvider().changeGeometryValues({fid: QgsGeometry(old)})
+                lyr.updateExtents()
+                lyr.triggerRepaint()
+                self._refresh_canvas()
+                self._refresh_row_position(kind, fid)
+                self._show_selection()
+            return
+        kind, fid = entry
+        if self._sel == (kind, fid):
+            self.select_feature(None)
         lyr = self._layers.get(kind)
         if lyr is not None:
             lyr.dataProvider().deleteFeatures([fid])
@@ -729,6 +1062,7 @@ class DrawFeaturesWidget(ToolPage):
             self.table.removeRow(r)
 
     def _clear(self):
+        self.select_feature(None)
         for lyr in self._layers.values():
             try:
                 lyr.dataProvider().truncate()
@@ -780,6 +1114,7 @@ def _qcolor(value):
 # ─────────────────────────────────────────────────────────────────────────────
 
 class PixelPickerWidget(ToolPage):
+    PRESETS = False
     TITLE = "Pick Pixel Values"
     HEADERS = ["#", "X", "Y", "Lat", "Lon", "Value", "Remarks"]
 
@@ -968,9 +1303,9 @@ class PixelPickerWidget(ToolPage):
             return
         vl = QgsVectorLayer("Point?crs={}".format(layer.crs().authid()), "Picks - {}".format(layer.name()), "memory")
         pr = vl.dataProvider()
-        pr.addAttributes([QgsField("id", QVariant.Int), QgsField("value", QVariant.Double),
-                          QgsField("lat", QVariant.Double), QgsField("lon", QVariant.Double),
-                          QgsField("remarks", QVariant.String)])
+        pr.addAttributes([make_field("id", "Int"), make_field("value", "Double"),
+                          make_field("lat", "Double"), make_field("lon", "Double"),
+                          make_field("remarks", "String")])
         vl.updateFields()
         feats = []
         for rec in self._records:
@@ -1001,7 +1336,7 @@ class ExtractValuesWidget(ToolPage):
         self._result_layer = None
 
         self.combo_pts = QgsMapLayerComboBox(self)
-        self.combo_pts.setFilters(QgsMapLayerProxyModel.PointLayer)
+        set_layer_filters(self.combo_pts, "PointLayer")
         self.add_row("Points", self.combo_pts)
         self.btn_draw = self.secondary_button("Draw points", self._draw_points, "target")
         self.btn_draw.setCheckable(True)
@@ -1104,7 +1439,7 @@ class ExtractValuesWidget(ToolPage):
             g = f.geometry()
             p = g.asPoint() if not g.isMultipart() else g.asMultiPoint()[0]
             coords.append((p.x(), p.y()))
-        out_path = self.out.resolve(PathManager.sanitize_filename("VALUES_" + pts_layer.name()))
+        out_path = self.out.resolve(PathManager.stem("Values", pts_layer.name()))
 
         def done(res):
             self._build_output(pts_layer, feats, rasters, res["values"], out_path)
@@ -1151,9 +1486,9 @@ class ExtractValuesWidget(ToolPage):
         names = self._field_names(rasters, shapefile=out_path.lower().endswith(".shp"))
         vl = QgsVectorLayer("Point?crs={}".format(src.crs().authid() or "EPSG:4326"), "Values - {}".format(src.name()), "memory")
         pr = vl.dataProvider()
-        fields = [QgsField("site", QVariant.Int)] + [QgsField(f.name(), f.type(), f.typeName(), f.length(), f.precision())
+        fields = [make_field("site", "Int")] + [QgsField(f)
                                                      for f in src.fields() if f.name().lower() != "site"]
-        fields += [QgsField(n, QVariant.Double) for n in names]
+        fields += [make_field(n, "Double") for n in names]
         pr.addAttributes(fields)
         vl.updateFields()
         out_feats = []

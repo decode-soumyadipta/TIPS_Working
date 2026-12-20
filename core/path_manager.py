@@ -48,6 +48,17 @@ class PathManager:
         "radiometry": "Radiometric_Conversion_Output",
     }
 
+    @staticmethod
+    def stem(process, input_name, *params):
+        """<Process>_<key parameters>_<input name>  (see core.naming)."""
+        from .naming import stem
+        return PathManager.sanitize_filename(stem(process, input_name, *params))
+
+    @staticmethod
+    def num(v, digits=2):
+        from .naming import num
+        return num(v, digits)
+
     @classmethod
     def get_default_output_dir(cls) -> str:
         """Retrieves the user-configured output root directory or default."""
@@ -161,7 +172,12 @@ class PathManager:
 
             all_safe = True
             for suf in suffixes:
-                check_path = full_prefix + suf
+                # "@tag" entries are products named with the tag after the process
+                if suf.startswith("@"):
+                    from .naming import tagged
+                    check_path = tagged(full_prefix, suf[1:]) + ".tif"
+                else:
+                    check_path = full_prefix + suf
                 if os.path.exists(check_path) and not cls._is_writable(check_path):
                     all_safe = False
                     break

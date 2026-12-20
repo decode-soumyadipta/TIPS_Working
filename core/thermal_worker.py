@@ -61,7 +61,7 @@ def run(o):
     method = o["method"]
     device = "cuda" if o["device"] == "cuda" and torch.cuda.is_available() else "cpu"
     strength = o.get("strength",1.)
-    display = method in ("clahe","local")
+    display = method == "local"
     unit = "index" if display else o.get("unit","")
     with ExitStack() as stack:
         src = stack.enter_context(rasterio.open(o["input"]))
@@ -115,7 +115,12 @@ def run(o):
                     lo,hi = o["range"]
                     if hi <= lo:
                         raise ValueError("Constant input has no contrast.")
-                    x = clahe(((x-lo)/(hi-lo)).float(),valid,strength)
+                    # Equalise locally, then return to the source unit and blend half-and-half
+                    # with the original, so values stay inside the original range and near
+                    # the original while local contrast improves.
+                    orig = x.float()
+                    eq = clahe(((orig-lo)/(hi-lo)).float(),valid,strength)
+                    x = orig + 0.5*((lo+eq*(hi-lo))-orig)
                 elif method in ("guided","median","local"):
                     x = local(x.float(),valid,method,strength)
                 else:

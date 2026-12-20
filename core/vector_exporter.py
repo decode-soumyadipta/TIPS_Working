@@ -265,6 +265,11 @@ def export_mask_to_shapefile(
         ImportError: If GDAL/OGR is unavailable.
         IOError: If any GDAL datasource or layer cannot be created.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(str(raster_mask_path), "vectorize", "Vectorizing the mask")
     if not HAS_GDAL_OGR:
         raise ImportError(
             "GDAL/OGR is required to export mask vectors but is not available "

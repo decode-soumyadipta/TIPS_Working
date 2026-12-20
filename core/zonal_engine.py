@@ -122,6 +122,11 @@ def zonal_time_series(
         one entry per (zone, raster) with the full statistics dict plus
         ``zone_id``, ``zone_name``, ``raster_label``, ``time``.
     """
+    try:
+        from .resources import require_memory as _rq
+    except ImportError:
+        from core.resources import require_memory as _rq
+    _rq(raster_entries[0]["path"], "zonal", "Zonal Statistics", factor=1)
     def _emit(p, m):
         if progress_callback:
             progress_callback(float(p), m)

@@ -37,6 +37,12 @@ from typing import Any, Dict, Optional
 import numpy as np
 
 try:
+    from .naming import tagged as _tagged
+except ImportError:
+    from core.naming import tagged as _tagged
+
+
+try:
     from . import raster_io as rio
     from .classification_engine import COLOR_RAMPS
     from .gpu_utils import gpu_nan_gaussian, gpu_render_perspective
@@ -249,20 +255,20 @@ def export_products(thermal_path: str, out_prefix: str, smooth_sigma=1.0, clip_p
     _emit(35, "Computing hillshade...")
     hs = hillshade(s["z"], s["cell_x_m"], s["cell_y_m"], azimuth, altitude)
     out = {}
-    out["surface"] = rio.write_array(ri, out_prefix + "_surface.tif", s["z"], "Float32", float("nan"),
+    out["surface"] = rio.write_array(ri, _tagged(out_prefix, "height") + ".tif", s["z"], "Float32", float("nan"),
                                      "Thermal surface height (m) = (T - {:.3f}) x {:.4f}".format(
                                          s["t_low"], s["vertical_scale"]))
-    out["hillshade"] = rio.write_array(ri, out_prefix + "_hillshade.tif", hs, "Float32", float("nan"), "Hillshade")
+    out["hillshade"] = rio.write_array(ri, _tagged(out_prefix, "hillshade") + ".tif", hs, "Float32", float("nan"), "Hillshade")
     _emit(55, "Colour relief...")
     rgb = shade_rgb(colorize(s["smoothed"], s["t_low"], s["t_high"], ramp, stretch), hs, shade_strength)
-    out["relief"] = _write_rgb(ri, out_prefix + "_relief.tif", rgb, np.isnan(s["z"]))
+    out["relief"] = _write_rgb(ri, _tagged(out_prefix, "relief") + ".tif", rgb, np.isnan(s["z"]))
     if eo_path:
         _emit(75, "Draping EO image...")
         eo = drape_rgb(ri, eo_path)
         base = colorize(s["smoothed"], s["t_low"], s["t_high"], ramp, stretch).astype(np.float64)
         mix = eo.astype(np.float64) * eo_opacity + base * (1.0 - eo_opacity)
         draped = shade_rgb(mix.astype(np.uint8), hs, shade_strength)
-        out["draped"] = _write_rgb(ri, out_prefix + "_draped.tif", draped, np.isnan(s["z"]))
+        out["draped"] = _write_rgb(ri, _tagged(out_prefix, "draped") + ".tif", draped, np.isnan(s["z"]))
     _emit(100, "Thermal surface products written.")
     return {"status": "SUCCESS", "outputs": out, "t_low": s["t_low"], "t_high": s["t_high"],
             "vertical_scale": s["vertical_scale"]}

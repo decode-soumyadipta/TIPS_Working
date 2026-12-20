@@ -22,6 +22,10 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.core import QgsMapLayerProxyModel
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 
 try:
     from .tool_base import ToolPage, RasterCombo, OutputRow, layer_path
@@ -35,6 +39,12 @@ except (ImportError, ValueError):
     from gui import theme
     from core import thermal_surface_engine as ts
     from core.path_manager import PathManager
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
 
 RAMPS = [("Ironbow", "ironbow"), ("Thermal", "thermal"), ("Turbo", "turbo"), ("Rainbow", "rainbow"),
          ("Hot", "hot"), ("Magma", "magma"), ("Viridis", "viridis"), ("Grayscale", "grayscale")]
@@ -271,7 +281,7 @@ class Surface3DView(QWidget):
             self.pan[0] -= (d.x() * rx - d.y() * fx) * k
             self.pan[1] -= (d.x() * ry - d.y() * fy) * k
         else:
-            self.yaw -= d.x() * 0.35
+            self.yaw += d.x() * 0.35   # the surface follows the cursor: drag left turns it left
             self.pitch = min(1.0, max(0.0, self.pitch + d.y() * 0.004))
         self._render_interactive()
         e.accept()
@@ -533,8 +543,8 @@ class ThermalSurfaceWidget(ToolPage):
             self.combo_stretch.addItem(l_, k)
         self.advanced_row("Stretch", self.combo_stretch)
 
-        self.combo_eo = QgsMapLayerComboBox(self)
-        self.combo_eo.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_eo = LayerCombo(self, role="eo", allow_empty=True)
+        set_layer_filters(self.combo_eo, "RasterLayer")
         self.combo_eo.setAllowEmptyLayer(True)
         self.combo_eo.setLayer(None)
         self.add_row("Drape EO", self.combo_eo)
@@ -587,8 +597,8 @@ class ThermalSurfaceWidget(ToolPage):
         if layer is None:
             return self.warn("Select a thermal raster.")
         eo = self.combo_eo.currentLayer()
-        prefix = os.path.splitext(self.out.resolve(PathManager.sanitize_filename("SURFACE_" + layer.name()),
-                                                   ["_surface.tif", "_hillshade.tif", "_relief.tif", "_draped.tif"]))[0]
+        prefix = self.out.resolve_prefix(PathManager.stem("Surface", layer.name()),
+                                         ["@height", "@hillshade", "@relief", "@draped"])
 
         def done(res):
             outs = res["outputs"]

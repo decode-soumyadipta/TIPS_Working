@@ -31,8 +31,14 @@ except (ImportError, ValueError):
     from core.path_manager import PathManager
 
 
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 class FrameCompositeWidget(ToolPage):
-    TITLE = "Frame Composite"
+    TITLE = "Frame Composite (images at T1, T2, etc.)"
 
     def __init__(self, iface, parent=None):
         super().__init__(iface, parent)
@@ -80,7 +86,7 @@ class FrameCompositeWidget(ToolPage):
         self.add_widget(self.chk_fpn)
 
         self.combo_dem = QgsMapLayerComboBox(self)
-        self.combo_dem.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        set_layer_filters(self.combo_dem, "RasterLayer")
         self.combo_dem.setAllowEmptyLayer(True)
         self.combo_dem.setLayer(None)
         self.combo_dem.setToolTip(
@@ -171,7 +177,7 @@ class FrameCompositeWidget(ToolPage):
             return self.warn("Choose a Primary acquisition first.")
         info = self._info
         dem = self.combo_dem.currentLayer()
-        stem = PathManager.sanitize_filename("COMPOSITE_" + info["product_name"])
+        stem = PathManager.stem("Composite", info["product_name"])
         out_path = self.out.resolve(stem)
 
         def done(res):

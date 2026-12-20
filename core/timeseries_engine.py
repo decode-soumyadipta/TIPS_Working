@@ -177,6 +177,17 @@ _AUX_MARKERS = (
     "activity_mask_", "anomaly_mask_", "classified_", "timelapse_",
 )
 _RASTER_EXTS = (".tif", ".tiff")
+# Products TIPS itself writes that are masks, classes or statistics, not acquisitions
+# (see core/naming.py). Temperature-valued results such as Celsius_ or Aggregate_ stay
+# usable as frames.
+_TIPS_PRODUCT_PREFIXES = (
+    "anomaly_", "anomaly-", "activity_", "activity-", "classes_", "reclass_", "hotspot-",
+    "gradient-", "change-", "trend-", "diurnal-", "surface-", "ramp_", "timelapse_",
+)
+
+
+def _is_aux(stem):
+    return any(m in stem for m in _AUX_MARKERS) or stem.startswith(_TIPS_PRODUCT_PREFIXES)
 
 #: Archives a vendor delivery uses to hold an acquisition's frames.
 _FRAME_ARCHIVE_SUFFIXES = ("_frames.zip", ".zip")
@@ -209,7 +220,7 @@ def frames_in_archive(zip_path: str) -> List[str]:
         if not low.endswith(_RASTER_EXTS):
             continue
         stem = os.path.splitext(os.path.basename(low))[0]
-        if any(marker in stem for marker in _AUX_MARKERS):
+        if _is_aux(stem):
             continue
         out.append(prefix + "/" + name)
     return out
@@ -247,7 +258,7 @@ def discover_timeseries_rasters(folder: str, max_depth: int = 3) -> List[str]:
             if not low.endswith(_RASTER_EXTS):
                 continue
             stem = os.path.splitext(low)[0]
-            if any(marker in stem for marker in _AUX_MARKERS):
+            if _is_aux(stem):
                 continue
             here.append(os.path.join(dirpath, name))
         # Archived frames are used only where the folder holds no loose imagery

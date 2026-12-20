@@ -37,6 +37,10 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.core import QgsMapLayerProxyModel, QgsRasterLayer
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 
 try:
     from .collapsible_card import CollapsibleCard
@@ -50,6 +54,12 @@ except (ImportError, ValueError):
     from gui.icons import get_icon
     from gui import theme
     from gui.plot_widget import nice_ticks, tick_label
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class HistogramPlot(QWidget):
@@ -409,8 +419,8 @@ class HistogramWidget(CollapsibleCard):
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
-        self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_layer, "RasterLayer")
         layout.addWidget(self.combo_layer)
 
         row = QHBoxLayout()

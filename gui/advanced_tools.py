@@ -51,6 +51,11 @@ def acquisition_datetime(path):
         return None
 
 
+try:
+    from .layer_combo import add_unusable_rasters, checked_ids
+except ImportError:
+    from gui.layer_combo import add_unusable_rasters, checked_ids
+
 class HotspotWidget(ToolPage):
     TITLE = "Hot Spot Analysis (Gi*)"
 
@@ -90,8 +95,10 @@ class HotspotWidget(ToolPage):
         layer = self.combo.currentLayer()
         if layer is None:
             return self.warn("Select a thermal raster.")
-        prefix = os.path.splitext(self.out.resolve(PathManager.sanitize_filename("HOTSPOT_" + layer.name()),
-                                                   ["_GiZ.tif", "_GiP.tif", "_GiBin.tif"]))[0]
+        prefix = self.out.resolve_prefix(
+            PathManager.stem("Hotspot", layer.name(), "r{}".format(self.spin_r.value()),
+                             "" if self.chk_null.isChecked() else "plain"),
+            ["@z", "@p", "@class"])
 
         def done(res):
             o = res["outputs"]
@@ -148,12 +155,14 @@ class TrendWidget(ToolPage):
             it.setCheckState(Qt.Checked if dt else Qt.Unchecked)
             it.setData(Qt.UserRole, lyr.id())
             self.list.addItem(it)
+        add_unusable_rasters(self.list)
 
     def _run(self):
         paths, days = [], []
+        first_name = ""
         for i in range(self.list.count()):
             it = self.list.item(i)
-            if it.checkState() != Qt.Checked:
+            if not (it.flags() & Qt.ItemIsEnabled) or it.checkState() != Qt.Checked:
                 continue
             lyr = QgsProject.instance().mapLayer(it.data(Qt.UserRole))
             if lyr is None:
@@ -162,10 +171,13 @@ class TrendWidget(ToolPage):
             if dt is None:
                 return self.warn("{} has no acquisition date.".format(lyr.name()))
             paths.append(layer_path(lyr))
+            first_name = first_name or lyr.name()
             days.append(dt.timestamp() / 86400.0)
         if len(paths) < 4:
             return self.warn("Tick at least 4 dated rasters of the same area.")
-        prefix = os.path.splitext(self.out.resolve("TREND", ["_TrendSlope.tif", "_TrendP.tif", "_TrendClass.tif"]))[0]
+        prefix = self.out.resolve_prefix(
+            PathManager.stem("Trend", first_name, self.combo_unit.currentData()),
+            ["@slope", "@p", "@class"])
 
         def done(res):
             o = res["outputs"]
@@ -208,8 +220,9 @@ class ChangeDetectionWidget(ToolPage):
         a, b = self.combo_a.currentLayer(), self.combo_b.currentLayer()
         if a is None or b is None or a.id() == b.id():
             return self.warn("Select two different rasters.")
-        prefix = os.path.splitext(self.out.resolve(PathManager.sanitize_filename("CHANGE_" + b.name()),
-                                                   ["_Difference.tif", "_ChangeZ.tif", "_ChangeClass.tif"]))[0]
+        prefix = self.out.resolve_prefix(
+            PathManager.stem("Change", b.name(), "z" + PathManager.num(self.spin_z.value(), 1)),
+            ["@diff", "@z", "@class"])
 
         def done(res):
             o = res["outputs"]
@@ -246,8 +259,9 @@ class GradientWidget(ToolPage):
         layer = self.combo.currentLayer()
         if layer is None:
             return self.warn("Select a thermal raster.")
-        prefix = os.path.splitext(self.out.resolve(PathManager.sanitize_filename("GRADIENT_" + layer.name()),
-                                                   ["_GradientMag.tif", "_GradientDir.tif", "_LocalContrast.tif"]))[0]
+        prefix = self.out.resolve_prefix(
+            PathManager.stem("Gradient", layer.name(), "r{}".format(self.spin_r.value())),
+            ["@mag", "@dir", "@contrast"])
 
         def done(res):
             o = res["outputs"]

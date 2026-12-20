@@ -40,6 +40,12 @@ except (ImportError, ValueError):
 
 
 #: Parameter -> (caption, decimals, minimum, maximum, tooltip)
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 _PARAM_SPEC = {
     "gain": ("Radiometric gain", 12, -1e6, 1e6,
              "G in L = G x DN + O, in W m-2 sr-1 um-1 per digital number. "
@@ -176,7 +182,7 @@ class RadiometricConversionWidget(ToolPage):
         self.add_widget(self.lbl_camel)
 
         self.combo_eps_raster = QgsMapLayerComboBox(self)
-        self.combo_eps_raster.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        set_layer_filters(self.combo_eps_raster, "RasterLayer")
         self.combo_eps_raster.setAllowEmptyLayer(True)
         self.combo_eps_raster.setLayer(None)
         self.combo_eps_raster.setToolTip(
@@ -481,7 +487,7 @@ class RadiometricConversionWidget(ToolPage):
         suffix = {"TOA radiance": "L1C_TOA", "BOA radiance": "L2A_BOA",
                   "LST": "L2B_LST", "Brightness temperature": "BT",
                   "Radiance": "RADIANCE"}.get(rad.PATHWAYS[key][2], "CONVERTED")
-        out_path = self.out.resolve("{}_{}".format(suffix, stem))
+        out_path = self.out.resolve(PathManager.stem("Radiometric", stem, suffix.lower()))
 
         def done(res):
             self.loader.add_raster(res["output_path"])

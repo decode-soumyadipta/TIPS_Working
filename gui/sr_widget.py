@@ -25,6 +25,10 @@ from qgis.PyQt.QtWidgets import (
     QMessageBox
 )
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from qgis.core import QgsMapLayerProxyModel, QgsRasterLayer
 
 try:
@@ -35,6 +39,12 @@ except (ImportError, ValueError):
     from gui.collapsible_card import CollapsibleCard
     from gui.styles import PRIMARY_BUTTON_STYLE
     from core.path_manager import PathManager
+
+
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
 
 
 class SuperResolutionWidget(CollapsibleCard):
@@ -63,8 +73,8 @@ class SuperResolutionWidget(CollapsibleCard):
         src_label.setStyleSheet("font-size: 13px; font-weight: normal; color: #FFFFFF; background: transparent;")
         layout.addWidget(src_label)
 
-        self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_layer, "RasterLayer")
         layout.addWidget(self.combo_layer)
 
         # ── 2. Scale Multiplier ──
@@ -147,7 +157,7 @@ class SuperResolutionWidget(CollapsibleCard):
         else:
             scale_tag = f"{scale[0]}x{scale[1]}x"
 
-        base_name = f"SR_{stem}_{scale_tag}"
+        base_name = PathManager.stem("Superres", stem, scale_tag)
         output_path = PathManager.resolve_output_path("super_resolution", base_name, ext=".tif")
 
         params = {

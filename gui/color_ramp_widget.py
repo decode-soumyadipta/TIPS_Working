@@ -39,6 +39,10 @@ from qgis.PyQt.QtWidgets import (
     QSizePolicy, QMessageBox, QDoubleSpinBox, QSlider
 )
 from qgis.gui import QgsMapLayerComboBox
+try:
+    from .layer_combo import LayerCombo
+except ImportError:
+    from gui.layer_combo import LayerCombo
 from qgis.core import (
     QgsProject,
     QgsRasterLayer,
@@ -65,6 +69,12 @@ except (ImportError, ValueError):
 
 
 # Color stops defined as list of (normalized_position [0.0..1.0], QColor(r, g, b))
+try:
+    from .qgis_compat import set_layer_filters
+except (ImportError, ValueError):
+    from gui.qgis_compat import set_layer_filters
+
+
 COLOR_RAMP_DEFINITIONS = {
     "vibgyor": [
         (0.00, QColor(148, 0, 211)),   # Violet
@@ -137,10 +147,14 @@ class ColorRampWidget(CollapsibleCard):
 
         # ── 1. Layer Selection ─────────────────────────────────────────────
         self._header(layout, "Thermal Input Layer")
-        self.combo_layer = QgsMapLayerComboBox(self)
-        self.combo_layer.setFilters(QgsMapLayerProxyModel.RasterLayer)
+        self.combo_layer = LayerCombo(self, role="thermal")
+        set_layer_filters(self.combo_layer, "RasterLayer")
         self.combo_layer.layerChanged.connect(self._on_layer_selection_changed)
         layout.addWidget(self.combo_layer)
+        self.lbl_data_note = QLabel("", self)
+        self.lbl_data_note.setWordWrap(True)
+        self.lbl_data_note.setStyleSheet("font-size: 11px; color: #C9B8FF; background: transparent;")
+        layout.addWidget(self.lbl_data_note)
 
         # ── 2. Color Ramp & Stretch Parameters ─────────────────────────────
         self._header(layout, "Ramp & Contrast Settings")
@@ -278,7 +292,19 @@ class ColorRampWidget(CollapsibleCard):
             return layer
         return None
 
+    def _update_data_note(self, layer):
+        try:
+            st = layer.dataProvider().bandStatistics(1)
+            self.lbl_data_note.setText(
+                "Display only. Pixel values are never changed: every tool and picker reads the original "
+                "file values (data range {:.2f} to {:.2f}). The legend shows the colour-stretch range.".format(
+                    st.minimumValue, st.maximumValue))
+        except Exception:
+            self.lbl_data_note.setText("Display only. Pixel values are never changed.")
+
     def _on_layer_selection_changed(self, layer):
+        if layer and isinstance(layer, QgsRasterLayer) and layer.isValid():
+            self._update_data_note(layer)
         self._refresh_bands()
         if layer and isinstance(layer, QgsRasterLayer) and layer.isValid() and layer.renderer():
             curr_op = int(round(layer.renderer().opacity() * 100.0))
@@ -476,7 +502,7 @@ class ColorRampWidget(CollapsibleCard):
         stem = PathManager.sanitize_filename(layer.name() or "thermal")
         out_path = PathManager.resolve_output_path(
             activity_key="color_ramp",
-            base_name=f"COLOR_{stem}_{palette_key}",
+            base_name=PathManager.stem("Ramp", stem, palette_key),
             ext=".tif"
         )
 

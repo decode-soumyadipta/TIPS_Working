@@ -52,6 +52,7 @@ def _num(v):
 
 
 class ReclassifyWidget(ToolPage):
+    PRESETS = False
     TITLE = "Reclassify"
 
     def __init__(self, iface, parent=None):
@@ -367,7 +368,7 @@ class ReclassifyWidget(ToolPage):
             rc.resolve_codes(rows)
         except ValueError as exc:
             return self.warn(str(exc))
-        out = self.out.resolve(PathManager.sanitize_filename("RECLASS_" + layer.name()))
+        out = self.out.resolve(PathManager.stem("Reclass", layer.name(), "n{}".format(len(rows))))
 
         def done(res):
             legend = res["legend"]
