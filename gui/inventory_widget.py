@@ -58,6 +58,14 @@ PANEL_QSS = (
     "{font-size:12px;font-weight:normal;}"
     "QLabel{color:%s;}" % theme.TEXT
 )
+#: 12 px, regular weight, for the controls of the Inventory panel (see the note in InventoryPanel).
+SMALL_TEXT_QSS = "font-size:12px;font-weight:normal;"
+FILTER_FONT_QSS = (
+    "QFrame#FilterBox QLabel, QFrame#FilterBox QCheckBox, QFrame#FilterBox QLineEdit, "
+    "QFrame#FilterBox QComboBox, QFrame#FilterBox QDateEdit, QFrame#FilterBox QTimeEdit, "
+    "QFrame#FilterBox QPushButton, QFrame#FilterBox QToolButton{font-size:12px;font-weight:normal;}"
+    "QFrame#FilterBox QLabel{color:%s;}" % theme.TEXT
+)
 THUMB = 104
 
 
@@ -160,6 +168,9 @@ class InsertDataDialog(QDialog):
             self.status.setText("No GeoTIFF files found in the chosen folders.")
         else:
             text = "{} new, {} refreshed.".format(result["added"], result["updated"])
+            if result.get("masks"):
+                text += "  {} UDM mask file{} attached to their images (not listed separately).".format(
+                    result["masks"], "" if result["masks"] == 1 else "s")
             if result["stopped"]:
                 text = "Stopped. " + text
             if result["skipped"]:
@@ -186,9 +197,13 @@ class SceneCard(QFrame):
             "QFrame#SceneCard{{background:{bg};border:1px solid {bd};border-radius:4px;}}"
             "QLabel{{background:transparent;color:{fg};font-size:11px;font-weight:normal;}}".format(
                 bg=theme.BG_SURFACE, bd=theme.BORDER, fg=theme.TEXT))
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 8, 8, 8)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(4)
+        lay = QHBoxLayout()
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
+        outer.addLayout(lay)
         self.check = QCheckBox()
         self.check.setEnabled(exists)
         self.check.toggled.connect(lambda *_: self.toggled.emit())
@@ -221,8 +236,31 @@ class SceneCard(QFrame):
         btn.setFixedSize(34, 34)
         btn.clicked.connect(lambda: self.load_clicked.emit(rec["id"]))
         lay.addWidget(btn, 0, Qt.AlignTop)
+
+        # The scene's usable-data mask (UDM), if it has one. Masks are never listed as scenes of their
+        # own; this small option, off by default, loads the mask together with the image.
+        self.udm_files = [f for f in (rec.get("udm") or []) if os.path.exists(f)]
+        self.udm_check = None
+        if self.udm_files:
+            self.udm_check = QCheckBox("With UDM" if len(self.udm_files) == 1
+                                       else "With UDM ({} files)".format(len(self.udm_files)))
+            self.udm_check.setToolTip("Also load this image's usable-data mask (UDM) with it. "
+                                      "Mask files are not listed as separate scenes.<br>"
+                                      + "<br>".join(html.escape(os.path.basename(f)) for f in self.udm_files))
+            self.udm_check.setStyleSheet("font-size:11px;font-weight:normal;color:{};".format(SOFT))
+            self.udm_check.setEnabled(exists)
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addSpacing(self.check.sizeHint().width() + 10 + THUMB + 10)     # under the scene text
+            row.addWidget(self.udm_check)
+            row.addStretch(1)
+            outer.addLayout(row)
         if not exists:
             self.setEnabled(False)
+
+    def udm_paths(self):
+        """The mask files to load with this scene: none unless the option is ticked."""
+        return list(self.udm_files) if self.udm_check is not None and self.udm_check.isChecked() else []
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -231,6 +269,8 @@ class SceneCard(QFrame):
     def _fit_height(self):
         """Grow or shrink to the wrapped text so neighbouring cards never overlap."""
         need = max(THUMB + 18, self.info.heightForWidth(max(self.info.width(), 120)) + 30)
+        if self.udm_check is not None:
+            need += self.udm_check.sizeHint().height() + 4
         if self.height() != need or self.minimumHeight() != need:
             self.setFixedHeight(need)
             self.updateGeometry()
@@ -313,7 +353,10 @@ class InventoryPanel(QWidget):
         self._timer.setInterval(250)
         self._timer.timeout.connect(self.refresh)
 
-        self.setStyleSheet(theme.GLOBAL_QSS + PANEL_QSS)
+        # No stylesheet on the panel itself. A stylesheet set here (even a one-line font rule) crashed
+        # QGIS 3.16 / Qt 5.11 at start-up when this panel, which holds QDateEdit/QTimeEdit, was added to
+        # the dock's tab widget (reproduced: 100% of real launches). The dock's own stylesheet already
+        # reaches every child; the 12 px text below is applied to the filter box and footer controls.
         root = QVBoxLayout(self)
         root.setContentsMargins(6, 6, 6, 6)
         root.setSpacing(6)
@@ -322,7 +365,8 @@ class InventoryPanel(QWidget):
         box = QFrame()
         box.setObjectName("FilterBox")
         box.setStyleSheet("QFrame#FilterBox{{background:{};border:1px solid {};border-radius:4px;}}"
-                          "QFrame#FilterBox QLabel{{background:transparent;}}".format(theme.BG_SURFACE, theme.BORDER))
+                          "QFrame#FilterBox QLabel{{background:transparent;}}".format(theme.BG_SURFACE, theme.BORDER)
+                          + FILTER_FONT_QSS)
         grid = QGridLayout(box)
         grid.setContentsMargins(8, 8, 8, 8)
         grid.setHorizontalSpacing(6)
@@ -440,6 +484,10 @@ class InventoryPanel(QWidget):
         self.status = QLabel("")
         self.status.setWordWrap(True)
         root.addWidget(self.status)
+        for w in (self.count, self.select_all, self.load_btn, self.remove_btn, self.status):
+            w.setStyleSheet(SMALL_TEXT_QSS)
+        self.count.setStyleSheet(SMALL_TEXT_QSS + "color:{};".format(theme.TEXT))
+        self.status.setStyleSheet(SMALL_TEXT_QSS + "color:{};".format(theme.TEXT))
         self.refresh()
 
     # ---------------------------------------------------------------- filters
@@ -579,15 +627,25 @@ class InventoryPanel(QWidget):
 
     def load_ids(self, ids):
         loaded, failed = [], []
+        udm_loaded = 0
+        wanted = {c.rec["id"]: c.udm_paths() for c in self._cards}      # per-scene "With UDM" choice
         for i, rid in enumerate(ids):
             rec = self.inventory.records.get(rid)
             if rec is None:
                 continue
+            for mask in wanted.get(rid, []):
+                # first, so the image is added above its mask in the Layers panel
+                if self.loader.add_raster(mask, replace=False, zoom=False) is not None:
+                    udm_loaded += 1
+                else:
+                    failed.append(os.path.basename(mask))
             layer = self.loader.add_raster(rec["path"], replace=False, zoom=(i == len(ids) - 1))
             (loaded if layer is not None else failed).append(rec["name"])
         if loaded:
             msg = "Loaded {}.".format(os.path.splitext(loaded[0])[0] if len(loaded) == 1
                                       else "{} scenes".format(len(loaded)))
+            if udm_loaded:
+                msg += " Added {} UDM mask{}.".format(udm_loaded, "" if udm_loaded == 1 else "s")
             self.status.setText(msg + (" Could not open {}.".format(", ".join(failed)) if failed else ""))
             try:
                 self.iface.messageBar().pushSuccess("Inventory", msg)

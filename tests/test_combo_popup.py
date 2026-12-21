@@ -17,7 +17,8 @@ w = QWidget(); w.setStyleSheet(theme.GLOBAL_QSS); lay = QVBoxLayout(w)
 c = QComboBox(); c.addItems(["Landsat C2 L2 · ST_B10 / B6", "MODIS MOD11A1", "ECOSTRESS", "Decoded LST", "Other LST"]); lay.addWidget(c)
 w.show(); app.processEvents()
 opt = QStyleOptionComboBox(); c.initStyleOption(opt)
-check(c.style().styleHint(QStyle.SH_ComboBox_Popup, opt, c) == 0, "popup is the plain styled list (no native macOS menu)")
+if sys.platform == "darwin":                 # only macOS has a native menu popup to avoid
+    check(c.style().styleHint(QStyle.SH_ComboBox_Popup, opt, c) == 0, "popup is the plain styled list (no native macOS menu)")
 for i in range(40):                         # hammer open/close
     c.showPopup(); app.processEvents()
     c.hidePopup(); app.processEvents()

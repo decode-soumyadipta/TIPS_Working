@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -71,32 +72,93 @@ def distance_to_footprint_km(lat: float, lon: float, corners: List[List[float]])
 # Reading a scene
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Mask files (UDM)
+# ─────────────────────────────────────────────────────────────────────────────
+# Some deliveries ship a "usable data mask" beside each image (Planet: <id>_udm.tif, <id>_udm2.tif).
+# They are not scenes. They are never listed on their own; each is attached to its image instead,
+# and loaded with it only when the user asks.
+
+_MASK_TOKEN = re.compile(r"(?:^|[_\-.])udm\d*(?:$|[_\-.])", re.IGNORECASE)
+
+
+def is_mask_file(path: str) -> bool:
+    """True for a usable-data-mask raster (a whole ``udm`` / ``udm2`` token in the file name)."""
+    stem = os.path.splitext(os.path.basename(str(path)))[0]
+    return bool(_MASK_TOKEN.search(stem))
+
+
+def associate_masks(images: Iterable[str], masks: Iterable[str]) -> Dict[str, List[str]]:
+    """Maps each image path to the mask files that belong to it.
+
+    A mask belongs to an image in the same folder when the part of the mask's name before the ``udm``
+    token is a prefix of the image's name (``X_3B_udm2.tif`` and ``X_udm.tif`` both belong to
+    ``X_3B_AnalyticMS_SR.tif``). A mask with no such prefix belongs to the folder's only image, if
+    there is exactly one. Anything else is left unattached, never guessed.
+    """
+    by_folder: Dict[str, List[str]] = {}
+    for img in images:
+        by_folder.setdefault(os.path.dirname(os.path.abspath(img)), []).append(os.path.abspath(img))
+    out: Dict[str, List[str]] = {}
+    for mask in masks:
+        mask = os.path.abspath(mask)
+        imgs = by_folder.get(os.path.dirname(mask), [])
+        stem = os.path.splitext(os.path.basename(mask))[0]
+        m = _MASK_TOKEN.search(stem)
+        key = stem[:m.start()].rstrip("_-.").lower() if m else ""
+        owners = [i for i in imgs if key and os.path.splitext(os.path.basename(i))[0].lower().startswith(key)]
+        if not owners and len(imgs) == 1:
+            owners = imgs
+        for img in owners:
+            out.setdefault(img, []).append(mask)
+    return {k: sorted(set(v)) for k, v in out.items()}
+
+
 def _record_id(path: str) -> str:
     return hashlib.sha1(os.path.abspath(path).encode("utf-8")).hexdigest()[:16]
 
 
 def _footprint(path: str) -> Dict[str, Any]:
-    """Corners, centre and size of a GeoTIFF in WGS 84. Raises if it has no CRS."""
-    import rasterio
-    from rasterio.warp import transform as warp_transform
+    """Corners, centre and size of a GeoTIFF in WGS 84. Raises if it has no CRS.
 
-    with rasterio.open(path) as ds:
-        if ds.crs is None:
+    Uses GDAL, which every QGIS ships. (rasterio is not part of the standard
+    Windows QGIS installs, so it must not be required inside QGIS.)
+    """
+    from osgeo import gdal, osr
+
+    ds = gdal.Open(path)
+    if ds is None:
+        raise ValueError("cannot open the image")
+    try:
+        wkt = ds.GetProjection()
+        if not wkt:
             raise ValueError("no coordinate system")
-        w, h = ds.width, ds.height
-        t = ds.transform
-        px = [(0, 0), (w, 0), (w, h), (0, h)]             # UL, UR, LR, LL
-        xs = [t * p for p in px]
-        cx, cy = t * (w / 2.0, h / 2.0)
-        lons, lats = warp_transform(ds.crs, "EPSG:4326",
-                                    [p[0] for p in xs] + [cx], [p[1] for p in xs] + [cy])
-        res = ds.res
+        src = osr.SpatialReference()
+        src.ImportFromWkt(wkt)
+        dst = osr.SpatialReference()
+        dst.ImportFromEPSG(4326)
+        if hasattr(osr, "OAMS_TRADITIONAL_GIS_ORDER"):            # GDAL 3: keep x = lon, y = lat
+            src.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            dst.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        gt = ds.GetGeoTransform()
+        w, h = ds.RasterXSize, ds.RasterYSize
+
+        def at(col, row):
+            return gt[0] + col * gt[1] + row * gt[2], gt[3] + col * gt[4] + row * gt[5]
+
+        pts = [at(0, 0), at(w, 0), at(w, h), at(0, h), at(w / 2.0, h / 2.0)]   # UL, UR, LR, LL, centre
+        tr = osr.CoordinateTransformation(src, dst)
+        ll = [tr.TransformPoint(x, y)[:2] for x, y in pts]                      # (lon, lat)
+        code = src.GetAuthorityCode(None)
+        crs = "{}:{}".format(src.GetAuthorityName(None), code) if code else wkt
         return {
-            "corners": [[round(lats[i], 6), round(lons[i], 6)] for i in range(4)],
-            "centre": [round(lats[4], 6), round(lons[4], 6)],
-            "width": w, "height": h, "bands": ds.count,
-            "crs": ds.crs.to_string(), "pixel_size": round(float(res[0]), 4),
+            "corners": [[round(ll[i][1], 6), round(ll[i][0], 6)] for i in range(4)],
+            "centre": [round(ll[4][1], 6), round(ll[4][0], 6)],
+            "width": w, "height": h, "bands": ds.RasterCount,
+            "crs": crs, "pixel_size": round(float(math.hypot(gt[1], gt[4])), 4),
         }
+    finally:
+        ds = None
 
 
 def _pick_preview(folder: str, stem: str) -> Optional[str]:
@@ -140,17 +202,29 @@ def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
     """
     try:
         import numpy as np
-        import rasterio
+        from osgeo import gdal
         from PIL import Image
 
-        with rasterio.open(path) as ds:
-            scale = max(ds.width, ds.height) / float(size)
-            shape = (max(1, int(ds.height / max(scale, 1))), max(1, int(ds.width / max(scale, 1))))
-            bands = [1, 2, 3] if ds.count >= 3 and ds.dtypes[0] == "uint8" else [1]
-            arr = ds.read(bands, out_shape=shape, masked=True).astype("float64")
+        ds = gdal.Open(path)
+        if ds is None:
+            return False
+        w, h = ds.RasterXSize, ds.RasterYSize
+        scale = max(w, h) / float(size)
+        ow, oh = max(1, int(w / max(scale, 1))), max(1, int(h / max(scale, 1)))
+        rgb = ds.RasterCount >= 3 and ds.GetRasterBand(1).DataType == gdal.GDT_Byte
+        arr = []
+        for b in ([1, 2, 3] if rgb else [1]):
+            band = ds.GetRasterBand(b)
+            a = band.ReadAsArray(0, 0, w, h, buf_xsize=ow, buf_ysize=oh).astype("float64")
+            nodata = band.GetNoDataValue()
+            bad = ~np.isfinite(a)
+            if nodata is not None and np.isfinite(nodata):
+                bad |= (a == nodata)
+            a[bad] = np.nan
+            arr.append(a)
+        ds = None
         chans = []
-        for band in arr:
-            data = band.filled(np.nan)
+        for data in arr:
             good = data[np.isfinite(data)]
             if good.size == 0:
                 return False
@@ -161,7 +235,7 @@ def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
         if len(chans) == 1:
             t = chans[0] / 255.0
             img = _rainbow(t)
-            img[~np.isfinite(arr[0].filled(np.nan))] = (24, 26, 32)      # no-data stays dark
+            img[~np.isfinite(arr[0])] = (24, 26, 32)      # no-data stays dark
         else:
             img = np.stack(chans, axis=-1).astype("uint8")
         os.makedirs(os.path.dirname(out_png), exist_ok=True)
@@ -289,7 +363,41 @@ class Inventory:
                 pass
             self.records = {}
             return
+        self._migrate_masks()
         self._refresh_thumbnails()
+
+    def _migrate_masks(self) -> None:
+        """Index files made before masks were handled: drop mask files that were listed as scenes
+        and attach each mask to its image. Runs once per record (records gain a ``udm`` list)."""
+        changed = False
+        for rid, rec in list(self.records.items()):
+            if is_mask_file(rec.get("name", "")):
+                del self.records[rid]
+                changed = True
+        # Match masks the way ingest does: against every image in the folder, not one record alone
+        # (a lone record would wrongly receive another image's mask through the single-image rule).
+        matched: Dict[str, Optional[Dict[str, List[str]]]] = {}
+        for rec in self.records.values():
+            if "udm" in rec:
+                continue
+            folder = rec.get("folder") or os.path.dirname(rec.get("path", ""))
+            if folder not in matched:
+                try:
+                    files = [os.path.join(folder, f) for f in os.listdir(folder)
+                             if f.lower().endswith(RASTER_EXTENSIONS) and not f.startswith("._")]
+                    matched[folder] = associate_masks([f for f in files if not is_mask_file(f)],
+                                                      [f for f in files if is_mask_file(f)])
+                except OSError:                       # drive not connected: try again next time
+                    matched[folder] = None
+            if matched[folder] is None:
+                continue
+            rec["udm"] = matched[folder].get(os.path.abspath(rec["path"]), [])
+            changed = True
+        if changed:
+            try:
+                self.save()
+            except OSError:
+                pass
 
     def _refresh_thumbnails(self) -> None:
         """Rebuild thumbnails made by older versions (grey) in the current style."""
@@ -342,8 +450,12 @@ class Inventory:
 
         ``progress(done, total, name)`` may return False to stop early.
         """
-        rasters = self.find_rasters(folders, recursive)
-        summary = {"found": len(rasters), "added": 0, "updated": 0, "skipped": [], "stopped": False}
+        everything = self.find_rasters(folders, recursive)
+        rasters = [p for p in everything if not is_mask_file(p)]
+        masks = [p for p in everything if is_mask_file(p)]
+        attached = associate_masks(rasters, masks)
+        summary = {"found": len(rasters), "added": 0, "updated": 0, "skipped": [], "stopped": False,
+                   "masks": sum(len(v) for v in attached.values())}
         if progress and not rasters:
             progress(0, 0, "")
         # Reading a big scene is I/O and GDAL bound and GDAL releases the GIL, so a few scenes
@@ -352,7 +464,9 @@ class Inventory:
 
         def work(path):
             try:
-                return describe_scene(path, self.thumb_dir), None
+                rec = describe_scene(path, self.thumb_dir)
+                rec["udm"] = attached.get(os.path.abspath(path), [])
+                return rec, None
             except Exception as exc:        # one bad file must never stop the whole index
                 return None, "{}: {}".format(os.path.basename(path), exc)
 

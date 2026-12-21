@@ -14,8 +14,22 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 import numpy as np
-import rasterio
-from rasterio.transform import from_origin
+from osgeo import gdal, osr
+
+
+def write_tif(path, data, crs_epsg=None, origin=None, res=30.0):
+    """Writes a one-band GeoTIFF with GDAL (rasterio is not in the standard QGIS Python)."""
+    h, w = data.shape
+    typ = {"float32": gdal.GDT_Float32, "uint8": gdal.GDT_Byte}[str(data.dtype)]
+    ds = gdal.GetDriverByName("GTiff").Create(path, w, h, 1, typ)
+    if crs_epsg:
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(crs_epsg)
+        ds.SetProjection(srs.ExportToWkt())
+        ds.SetGeoTransform((origin[0], res, 0, origin[1], 0, -res))
+    ds.GetRasterBand(1).WriteArray(data)
+    ds.FlushCache()
+    ds = None
 
 from core.inventory import Inventory, distance_to_footprint_km, fmt_latlon
 
@@ -26,10 +40,7 @@ def make_scene(root, stem, when_utc, sun_elev, easting, northing, png=True, meta
     os.makedirs(folder)
     rng = np.random.default_rng(abs(hash(stem)) % 1000)
     data = (rng.random((200, 300)) * 30 + 280).astype("float32")
-    with rasterio.open(os.path.join(folder, stem + ".tiff"), "w", driver="GTiff", height=200, width=300,
-                       count=1, dtype="float32", crs="EPSG:32643",
-                       transform=from_origin(easting, northing, 30, 30)) as d:
-        d.write(data, 1)
+    write_tif(os.path.join(folder, stem + ".tiff"), data, 32643, (easting, northing))
     if png:
         from PIL import Image
         Image.fromarray((data[::2, ::2] - 280).astype("uint8") * 8).save(os.path.join(folder, stem + "_preview.png"))
@@ -75,7 +86,10 @@ def test_everything():
         a = next(r for r in inv2.records.values() if r["name"].startswith("20231203"))
         assert a["has_metadata"] and a["day_night"] == "Night" and a["utc"] == "2023-12-03T20:25:13"
         assert a["platform"] == "hotsat-1" and a["gsd_m"] == 30
-        assert len(a["corners"]) == 4 and a["thumbnail"].endswith("_preview.png")
+        assert len(a["corners"]) == 4
+        # The generated rainbow thumbnail now takes priority over a vendor preview PNG
+        # (the PNG is only the fallback when the raster cannot be rendered).
+        assert a["thumbnail"].endswith("_r.png") and "thumbnails" in a["thumbnail"]
         c = next(r for r in inv2.records.values() if r["name"].startswith("20240320"))
         assert c["thumbnail"].endswith(".png") and "thumbnails" in c["thumbnail"]   # generated
         d = next(r for r in inv2.records.values() if r["name"].startswith("20240401"))
@@ -111,8 +125,7 @@ def test_everything():
         assert len(Inventory(inv.index_path).records) == 3
         # a non-geo tiff is skipped with a reason, not a crash
         bad = os.path.join(tmp, "bad"); os.makedirs(bad)
-        with rasterio.open(os.path.join(bad, "plain.tif"), "w", driver="GTiff", height=4, width=4, count=1, dtype="uint8") as dd:
-            dd.write(np.zeros((4, 4), "uint8"), 1)
+        write_tif(os.path.join(bad, "plain.tif"), np.zeros((4, 4), "uint8"))
         s = inv2.ingest([bad])
         assert s["added"] == 0 and len(s["skipped"]) == 1, s
         # point-in-polygon sanity

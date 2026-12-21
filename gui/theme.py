@@ -15,6 +15,7 @@ hex literals, so a palette change lands everywhere at once.
 """
 
 import os
+import sys
 
 # ── Surfaces (Dark Greyish Console) ─────────────────────────────────────────
 BG_BASE = "#222327"        # panel ground - dark greyish
@@ -138,6 +139,12 @@ QPushButton:disabled {{ color: {faint}; border-color: {border_dim}; }}
            accent=ACCENT, soft=ACCENT_SOFT, faint=TEXT_FAINT, border_dim=BORDER)
 
 
+# A plain Qt list popup instead of the macOS native menu (the native one drew white frame lines and
+# could stay stuck open). macOS ONLY: on Windows, Qt 5.11 (QGIS 3.16) mishandles `combobox-popup`
+# under the Fusion style that QGIS uses and corrupts memory, crashing QGIS while the dock is being
+# built (reproduced: 6 of 8 starts crash with it, 0 of 8 without). Other platforms keep their default.
+_COMBO_POPUP = "combobox-popup: 0;" if sys.platform == "darwin" else ""
+
 GLOBAL_QSS = """
 QWidget {{ background-color: {bg}; color: #FFFFFF; font-size: {fs}px; font-weight: normal; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background-color: {bg}; border: none; }}
@@ -170,9 +177,7 @@ QComboBox {{
     background-color: {inp}; color: #FFFFFF;
     border: 1px solid {bstrong}; border-radius: 2px;
     padding: 4px 7px; min-height: 20px; font-size: {fs}px;
-    /* Plain Qt list popup instead of the macOS native menu: the native one drew
-       white frame lines and could stay stuck open or re-open on the closing click. */
-    combobox-popup: 0;
+    {combo_popup}
 }}
 QComboBox:hover, QComboBox:focus {{ border-color: {accent}; }}
 QComboBox:disabled {{ color: {faint}; background-color: {surface}; }}
@@ -266,6 +271,7 @@ QDialog {{ background-color: {bg}; color: #FFFFFF; }}
     fs=FONT_SIZE, fss=FONT_SIZE_SMALL,
     check=_asset("check.svg"), radio=_asset("radio.svg"),
     up=_asset("arrow_up.svg"), down=_asset("arrow_down.svg"),
+    combo_popup=_COMBO_POPUP,
 )
 
 
