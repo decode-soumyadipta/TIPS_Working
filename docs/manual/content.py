@@ -271,17 +271,15 @@ tool("geolink_widget", "Geo-Linking",
 tool("color_ramp_widget", "Colour Ramp",
      "Applies a thermal palette to a layer so hot and cold read at a glance. This changes only how the layer is **drawn**, never its values.",
      [("Thermal Input Layer", "The layer to colour."),
-      ("Thermal Palette", "VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot."),
+      ("Thermal Palette", "VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Grayscale (Single Band Gray)**. "
+                         "Grayscale is QGIS's plain single-band grey renderer, black for low values and white for high, not a colour ramp. Choose it and press Apply when you want the plain grey view back; it follows the same Contrast Stretch, Invert and Opacity settings."),
       ("Contrast Stretch", "Which values map to the ends of the palette: **Auto Stretch (2-98 %)** ignores extreme pixels; **Full Range** uses min to max; "
                            "**Standard Dev (2 sigma)** uses mean +/- 2 standard deviations; **Custom Range** uses the Min and Max you type."),
       ("Raster Band / Min / Max", "The band to draw, and (for Custom Range) the limits."),
-      ("Invert Palette", "Swaps cold and hot ends."),
+      ("Invert Palette", "Swaps cold and hot ends (with Grayscale: white for low values, black for high)."),
       ("Opacity", "Layer transparency."),
-      ("Apply Color Ramp to Layer", "Applies it. The look the layer had just before is remembered."),
-      ("Reset", "Takes the ramp off and brings back the greyscale the layer had before, including its own stretch and opacity. "
-                "It still works if you applied several ramps in a row (it returns to before the first one). If TIPS has no memory of the old look "
-                "(the ramp was applied in an earlier session), it gives plain black-to-white greyscale over the data range. Pixel values are never touched."),
-      ("Export RGB view...", "Saves the coloured picture as an image. It holds display colours only; calculate temperatures on the original band.")],
+      ("Apply Color Ramp to Layer", "Applies the chosen palette and stretch to the layer. Apply again with another palette whenever you like."),
+      ("Export RGB view...", "Saves the picture, in the chosen palette, as a colour image. It holds display colours only; calculate temperatures on the original band.")],
      "The layer is restyled in place.")
 
 tool("layer_display_widget", "Display & Enhancement",

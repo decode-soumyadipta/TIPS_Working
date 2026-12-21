@@ -481,7 +481,8 @@
       "Inferno",
       "Magma",
       "White Hot",
-      "Black Hot"
+      "Black Hot",
+      "Grayscale (Single Band Gray)"
      ]
     },
     {
@@ -579,11 +580,6 @@
      "type": "QPushButton",
      "text": "Apply Color Ramp to Layer",
      "tip": ""
-    },
-    {
-     "type": "QPushButton",
-     "text": "Reset",
-     "tip": "Take the colour ramp off and return the layer to the greyscale it had before. Only the display changes; pixel values are never touched."
     },
     {
      "type": "QPushButton",
