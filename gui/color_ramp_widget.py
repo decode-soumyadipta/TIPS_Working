@@ -43,11 +43,17 @@ try:
     from .layer_combo import LayerCombo
 except ImportError:
     from gui.layer_combo import LayerCombo
+try:
+    from .qgis_compat import renderer_band
+except ImportError:
+    from gui.qgis_compat import renderer_band
 from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsRasterBandStats,
     QgsSingleBandPseudoColorRenderer,
+    QgsSingleBandGrayRenderer,
+    QgsContrastEnhancement,
     QgsRasterShader,
     QgsColorRampShader,
     QgsColorRamp,
@@ -141,6 +147,13 @@ class ColorRampWidget(CollapsibleCard):
             initially_expanded=False
         )
         self.iface = iface
+        #: layer id -> the renderer the layer had before the first TIPS colour ramp was applied to it,
+        #: so Reset can bring back exactly what was there (its own greyscale stretch included).
+        self._originals: Dict[str, Any] = {}
+        try:
+            QgsProject.instance().layerWillBeRemoved.connect(self._forget_layer)
+        except Exception:
+            pass
 
         layout = self.contentLayout()
         layout.setSpacing(6)
@@ -265,12 +278,19 @@ class ColorRampWidget(CollapsibleCard):
         self.btn_apply.setStyleSheet(PRIMARY_BUTTON_STYLE)
         self.btn_apply.clicked.connect(self._on_apply_clicked)
 
+        self.btn_reset = QPushButton("Reset", self)
+        self.btn_reset.setToolTip("Take the colour ramp off and return the layer to the greyscale it had before. "
+                                  "Only the display changes; pixel values are never touched.")
+        self.btn_reset.setStyleSheet(SECONDARY_BUTTON_STYLE)
+        self.btn_reset.clicked.connect(self._on_reset_clicked)
+
         self.btn_export = QPushButton("Export RGB view…", self)
         self.btn_export.setToolTip("Saves display colours only. Calculate temperatures on the original band.")
         self.btn_export.setStyleSheet(SECONDARY_BUTTON_STYLE)
         self.btn_export.clicked.connect(self._on_export_clicked)
 
         btn_row.addWidget(self.btn_apply, 1)
+        btn_row.addWidget(self.btn_reset)
         btn_row.addWidget(self.btn_export)
         layout.addLayout(btn_row)
 
@@ -473,13 +493,9 @@ class ColorRampWidget(CollapsibleCard):
                 for index, bound in ((0, st.minimumValue), (-1, st.maximumValue)):
                     items[index].label = "Display {:.9g} | Data {:.9g}".format(items[index].value, bound)
                 fn.setColorRampItemList(items)
+            self._remember_original(layer)
             layer.setRenderer(renderer)
-            layer.triggerRepaint()
-            if hasattr(layer, "emitStyleChanged"):
-                layer.emitStyleChanged()
-
-            if self.iface and hasattr(self.iface, "layerTreeView"):
-                self.iface.layerTreeView().refreshLayerSymbology(layer.id())
+            self._refresh_layer(layer)
 
             if self.iface and hasattr(self.iface, "messageBar"):
                 self.iface.messageBar().pushSuccess(
@@ -488,6 +504,79 @@ class ColorRampWidget(CollapsibleCard):
                 )
         except Exception as e:
             QMessageBox.critical(self, "Error Applying Color Ramp", f"Failed to apply thermal color ramp:\n{str(e)}")
+
+    def _forget_layer(self, layer_or_id) -> None:
+        """Drops the remembered look of a layer that is leaving the project (the signal may carry
+        either the layer or its id, depending on the QGIS build)."""
+        lid = layer_or_id if isinstance(layer_or_id, str) else getattr(layer_or_id, "id", lambda: None)()
+        self._originals.pop(lid, None)
+
+    def _remember_original(self, layer: QgsRasterLayer) -> None:
+        """Keeps the look the layer has right now, unless that look is itself a colour ramp.
+
+        Applying a ramp a second time must not overwrite the memory with the first ramp: Reset has to
+        return to what the layer looked like before any ramp, not to the previous ramp.
+        """
+        current = layer.renderer()
+        if current is None or isinstance(current, QgsSingleBandPseudoColorRenderer):
+            return
+        self._originals[layer.id()] = current.clone()
+
+    def _refresh_layer(self, layer: QgsRasterLayer) -> None:
+        layer.triggerRepaint()
+        if hasattr(layer, "emitStyleChanged"):
+            layer.emitStyleChanged()
+        if self.iface and hasattr(self.iface, "layerTreeView"):
+            try:
+                self.iface.layerTreeView().refreshLayerSymbology(layer.id())
+            except Exception:
+                pass
+
+    def _greyscale_renderer(self, layer: QgsRasterLayer, band: int) -> QgsSingleBandGrayRenderer:
+        """Plain black-to-white greyscale over the band's full data range (the fall-back look)."""
+        provider = layer.dataProvider()
+        renderer = QgsSingleBandGrayRenderer(provider, band)
+        renderer.setGradient(QgsSingleBandGrayRenderer.BlackToWhite)
+        st = stats_for(layer, band)
+        ce = QgsContrastEnhancement(provider.dataType(band))
+        ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum, True)
+        ce.setMinimumValue(float(st.minimumValue))
+        ce.setMaximumValue(float(st.maximumValue))
+        renderer.setContrastEnhancement(ce)
+        return renderer
+
+    def _on_reset_clicked(self):
+        """Removes the colour ramp: back to the layer's previous greyscale, else plain greyscale."""
+        layer = self._get_target_layer()
+        if not layer:
+            return
+        current = layer.renderer()
+        saved = self._originals.get(layer.id())
+        try:
+            if saved is not None:
+                renderer = saved.clone()
+                how = "its previous greyscale"
+            elif isinstance(current, QgsSingleBandPseudoColorRenderer):
+                band = renderer_band(current) or self.combo_band.currentData() or 1
+                renderer = self._greyscale_renderer(layer, band)
+                renderer.setOpacity(current.opacity())
+                how = "plain greyscale"
+            else:
+                self._note("Thermal Color Ramp", "{} has no colour ramp to remove.".format(layer.name()))
+                return
+            layer.setRenderer(renderer)
+            self._refresh_layer(layer)
+            self._on_layer_selection_changed(layer)          # keeps the opacity slider in step
+            self._note("Thermal Color Ramp", "{} is back to {}.".format(layer.name(), how))
+        except Exception as e:
+            QMessageBox.critical(self, "Reset Failed", "Could not restore the greyscale: {}".format(e))
+
+    def _note(self, title: str, text: str) -> None:
+        if self.iface and hasattr(self.iface, "messageBar"):
+            try:
+                self.iface.messageBar().pushSuccess(title, text)
+            except Exception:
+                pass
 
     def _on_export_clicked(self):
         """Exports the styled thermal raster as a 3-band RGB GeoTIFF into centralized output folder."""
@@ -550,4 +639,5 @@ class ColorRampWidget(CollapsibleCard):
 
     def set_enabled(self, enabled: bool):
         self.btn_apply.setEnabled(enabled)
+        self.btn_reset.setEnabled(enabled)
         self.btn_export.setEnabled(enabled)
