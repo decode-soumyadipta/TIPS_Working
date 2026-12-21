@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 QGIS_SCRIPTS = ["inventory", "inventory_gui", "draw_select", "tool_switching", "presets_naming", "layer_pickers",
                 "tiled_equivalence", "profile_inspect", "draw_escape", "landsat_real", "sensors_real",
-                "toolkit_rows", "combo_popup", "open_product"]
+                "toolkit_rows", "combo_popup", "open_product", "gpu_worker_e2e", "dock_fusion", "inventory_udm", "color_ramp_reset"]
 
 
 def env_python():
@@ -28,6 +28,9 @@ def main(argv):
     qpy = None
     if "--qgis-python" in argv:
         qpy = argv[argv.index("--qgis-python") + 1]
+    # Offscreen on every platform. (An earlier Windows-only workaround here hid a real crash: it is the
+    # Fusion style, not offscreen mode, that exposed the stylesheet bug that crashed QGIS 3.16 at
+    # start-up; tests/test_dock_fusion.py now covers that directly.)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
     bad = 0
     if qpy:
@@ -38,7 +41,15 @@ def main(argv):
             bad += r.returncode != 0
     else:
         print("(QGIS scripts skipped: pass --qgis-python)")
-    bad += subprocess.run([env_python(), "-m", "pytest", "-q", HERE]).returncode != 0
+    py = env_python()
+    penv = dict(os.environ)
+    root = os.path.dirname(py) if os.name == "nt" else os.path.dirname(os.path.dirname(py))
+    dll = os.path.join(root, "Library", "bin")
+    if os.path.isdir(dll):                       # conda-style Windows environment
+        penv["PATH"] = dll + os.pathsep + penv.get("PATH", "")
+        if os.path.isfile(os.path.join(dll, "tbb12.dll")):
+            penv.setdefault("MKL_THREADING_LAYER", "TBB")
+    bad += subprocess.run([py, "-m", "pytest", "-q", HERE], env=penv).returncode != 0
     return 1 if bad else 0
 
 

@@ -48,14 +48,30 @@ or rename it (outside the plugins folder) first.
  STEP 3 - CHECK THE GPU ENVIRONMENT  (Command Prompt)
 --------------------------------------------------------------------------------
 
-  nvidia-smi
+Run the health check that ships with the plugin (one line):
 
-must list the card. Then (one line):
+  "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\TIPS\vendor\env\python.exe" "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\TIPS\tools\check_gpu.py"
 
-  "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\TIPS\vendor\env\python.exe" -c "import torch;print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+Every line must say [ ok ] and the last line  READY: the GPU path will be used.
+It checks the NVIDIA driver, PyTorch/CUDA, a real calculation on the card, and
+every library the plugin needs.  (Adjust the path if the profile folder in
+Step 1 was different.)  If it ends with NOT READY, TIPS still works on the
+processor; the failed line says what to fix (usually: update the NVIDIA driver,
+version 527.41 or newer).
 
-Expected:   2.5.1+cu121 True NVIDIA RTX 500 Ada Generation Laptop GPU
-(adjust the path if the profile folder in Step 1 was different)
+
+--------------------------------------------------------------------------------
+ STEP 3b - CHECK THAT QGIS LOADS TIPS  (close QGIS first)
+--------------------------------------------------------------------------------
+
+This starts your real QGIS a few times and reports whether TIPS loads without
+crashing it (some start-up problems only show up inside a real QGIS):
+
+  powershell -ExecutionPolicy Bypass -File "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\TIPS\tools\check_qgis_startup.ps1"
+
+The last line must read  PASS: TIPS loaded in all 3 launches.
+If QGIS ever says "This plugin is disabled because it previously crashed QGIS",
+run this check again: it clears that flag and shows whether the crash returns.
 
 
 --------------------------------------------------------------------------------
@@ -83,5 +99,6 @@ CUDA False in Step 3            Driver missing/too old: update the NVIDIA driver
 Step 3 says python.exe missing  vendor\env was not copied completely - copy again.
 Nothing is written anywhere     Output folder not set (Step 4.5).
 
-Full documentation: docs\INSTALL.md, docs\TIPS_USER_GUIDE.md
+User manual (every page and setting, with screenshots): docs\manual\TIPS_User_Manual.pdf
+More detail: docs\INSTALL.md, docs\TIPS_USER_GUIDE.md
 ================================================================================

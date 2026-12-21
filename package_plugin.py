@@ -91,8 +91,34 @@ guessing a value.
 """
 
 
+#: Runs at interpreter start inside the bundled environment, whoever launches it
+#: (the plugin, a Command Prompt, a test runner). Puts the environment's own DLL
+#: folder on PATH and selects the MKL threading layer that cannot collide with
+#: PyTorch's OpenMP runtime. Without it, a bare ``python.exe`` aborts on the first
+#: NumPy matrix product (exit code 0xC06D007F or "OMP: Error #15").
+ENV_STARTUP_PTH = (
+    "import os,sys; d=os.path.join(sys.prefix,'Library','bin'); "
+    "os.path.isdir(d) and d.lower() not in os.environ.get('PATH','').lower() and "
+    "os.environ.__setitem__('PATH', d+os.pathsep+os.environ.get('PATH','')); "
+    "os.path.isfile(os.path.join(d,'tbb12.dll')) and os.environ.setdefault('MKL_THREADING_LAYER','TBB')"
+    + chr(10)
+)
+
+
+def write_env_startup(env_root: str) -> str:
+    """Installs ENV_STARTUP_PTH into a Windows conda-style environment."""
+    sp = os.path.join(env_root, "Lib", "site-packages")
+    if not os.path.isdir(sp):
+        return ""
+    path = os.path.join(sp, "tips_env_startup.pth")
+    with open(path, "w", encoding="ascii") as fh:
+        fh.write(ENV_STARTUP_PTH)
+    return path
+
+
 def build(out_dir: str, include_model: bool = True, include_vendor: bool = False,
-          include_emissivity: bool = False, make_zip: bool = True) -> dict:
+          include_emissivity: bool = False, make_zip: bool = True,
+          env_dir: str = "") -> dict:
     pkg = os.path.join(out_dir, "TIPS")
     if os.path.exists(pkg):
         shutil.rmtree(pkg)
@@ -127,6 +153,20 @@ def build(out_dir: str, include_model: bool = True, include_vendor: bool = False
             shutil.copy2(os.path.join(HERE, runner), os.path.join(pkg, runner))
             report[runner] = os.path.getsize(os.path.join(HERE, runner))
             total += report[runner]
+
+    # A ready-made compute environment (Python + PyTorch/CUDA + OpenCV + rasterio
+    # + SimpleITK). The plugin finds vendor/env/python.exe first, so the target
+    # machine needs no Anaconda, no internet and no wheel installation.
+    if env_dir:
+        exe = os.path.join(env_dir, "python.exe" if os.name == "nt" else os.path.join("bin", "python"))
+        if not os.path.isfile(exe):
+            raise SystemExit("--with-env: no Python interpreter found at {}".format(exe))
+        dst = os.path.join(pkg, VENDOR_DIR, "env")
+        shutil.copytree(env_dir, dst)
+        write_env_startup(dst)
+        n = sum(os.path.getsize(os.path.join(r, f)) for r, _d, fs in os.walk(dst) for f in fs)
+        report[os.path.join(VENDOR_DIR, "env") + os.sep] = n
+        total += n
 
     # tools/ is tiny and makes the package self-servicing on the target.
     tools_src = os.path.join(HERE, TOOLS_DIR)
@@ -203,6 +243,10 @@ def main() -> int:
                     help="Also carry vendor/ (offline wheels or a bundled compute "
                          "environment). Large: a GPU build of the deep-learning "
                          "stack is several gigabytes.")
+    ap.add_argument("--with-env", metavar="DIR", default="",
+                    help="Copy a ready-made compute environment (for example the "
+                         "conda environment TIPS_env) to vendor/env. The target "
+                         "machine then needs no Anaconda and no downloads. ~6 GB.")
     ap.add_argument("--with-emissivity", action="store_true",
                     help="Also carry data/emissivity (the CAMEL and ASTER GED "
                          "libraries) so the target machine needs no download. "
@@ -216,7 +260,8 @@ def main() -> int:
     os.makedirs(args.out, exist_ok=True)
     res = build(args.out, include_model=not args.no_model,
                 include_vendor=args.with_vendor,
-                include_emissivity=args.with_emissivity, make_zip=args.make_zip)
+                include_emissivity=args.with_emissivity, make_zip=args.make_zip,
+                env_dir=args.with_env)
 
     print("Package contents")
     for k in sorted(res["parts"]):

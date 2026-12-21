@@ -31,6 +31,36 @@ def configure_thermal_safeguards():
     os.environ["NUMEXPR_NUM_THREADS"] = safe_threads
 
 
+def cuda_alloc_conf(platform=None):
+    """Allocator settings for CUDA child processes.
+
+    ``max_split_size_mb`` limits fragmentation on every platform.
+    ``expandable_segments`` is not implemented by PyTorch on Windows: setting it there
+    does nothing except print "expandable_segments not supported on this platform"
+    from every GPU process, so it is only requested where it is honoured.
+    """
+    conf = "max_split_size_mb:128"
+    if (platform or sys.platform) != "win32":
+        conf = "expandable_segments:True," + conf
+    return conf
+
+
+def mkl_threading_layer(env_dir):
+    """MKL threading layer that avoids the duplicate-OpenMP abort on Windows.
+
+    A conda environment's NumPy uses MKL, which loads Intel's ``libiomp5md.dll``;
+    PyTorch ships a second OpenMP runtime. Both in one process end in
+    "OMP: Error #15" and an abort as soon as a matrix product runs. TBB keeps MKL
+    multithreaded without OpenMP (measured about twice as fast as the
+    ``KMP_DUPLICATE_LIB_OK`` override, and without its risk of wrong results).
+    Where TBB is not installed the single-threaded layer is the safe choice.
+    """
+    for d in (os.path.join(env_dir, "Library", "bin"), os.path.join(env_dir, "lib"), os.path.join(env_dir, "bin")):
+        if any(os.path.isfile(os.path.join(d, n)) for n in ("tbb12.dll", "libtbb.so.12", "libtbb.dylib")):
+            return "TBB"
+    return "SEQUENTIAL"
+
+
 def get_clean_conda_env():
     """
     Builds a clean environment dictionary for conda python subprocesses,
@@ -52,7 +82,7 @@ def get_clean_conda_env():
     env["OPENBLAS_NUM_THREADS"] = os.environ["OPENBLAS_NUM_THREADS"]
     env["VECLIB_MAXIMUM_THREADS"] = os.environ["VECLIB_MAXIMUM_THREADS"]
     env["NUMEXPR_NUM_THREADS"] = os.environ["NUMEXPR_NUM_THREADS"]
-    env["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True,max_split_size_mb:128"
+    env["PYTORCH_CUDA_ALLOC_CONF"] = cuda_alloc_conf()
     env["CUDA_MODULE_LOADING"] = "LAZY"
     env["PYTHONIOENCODING"] = "utf-8"
 
@@ -69,6 +99,9 @@ def get_clean_conda_env():
         if valid_dirs:
             env["PATH"] = ";".join(valid_dirs) + ";" + existing_path
         env["CONDA_PREFIX"] = env_dir
+        if os.path.isdir(os.path.join(env_dir, "Library", "bin")):
+            # Only a conda-style environment can carry MKL; respect an explicit user choice.
+            env.setdefault("MKL_THREADING_LAYER", mkl_threading_layer(env_dir))
 
     return env
 
