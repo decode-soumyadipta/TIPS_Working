@@ -271,15 +271,20 @@ tool("geolink_widget", "Geo-Linking",
 tool("color_ramp_widget", "Colour Ramp",
      "Applies a thermal palette to a layer so hot and cold read at a glance. This changes only how the layer is **drawn**, never its values.",
      [("Thermal Input Layer", "The layer to colour."),
-      ("Thermal Palette", "VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Grayscale (Single Band Gray)**. "
-                         "Grayscale is QGIS's plain single-band grey renderer, black for low values and white for high, not a colour ramp. Choose it and press Apply when you want the plain grey view back; it follows the same Contrast Stretch, Invert and Opacity settings."),
+      ("Thermal Palette", "VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Original (as loaded)**. "
+                         "Original is not a ramp: it takes any ramp off and puts the layer back to the look it had before TIPS coloured it, "
+                         "including its own colours, stretch and opacity. It works after several ramps in a row (it goes back to before the first), "
+                         "and the old look is kept on the layer, so it also works after you save and reopen the project. "
+                         "If a ramp was applied by an older version and nothing was remembered, you get QGIS's default look for the file; "
+                         "a layer that was never coloured is left as it is. Choose it and press Apply, like any other palette. "
+                         "Stretch, Invert and Export are greyed out while it is chosen."),
       ("Contrast Stretch", "Which values map to the ends of the palette: **Auto Stretch (2-98 %)** ignores extreme pixels; **Full Range** uses min to max; "
                            "**Standard Dev (2 sigma)** uses mean +/- 2 standard deviations; **Custom Range** uses the Min and Max you type."),
       ("Raster Band / Min / Max", "The band to draw, and (for Custom Range) the limits."),
-      ("Invert Palette", "Swaps cold and hot ends (with Grayscale: white for low values, black for high)."),
+      ("Invert Palette", "Swaps cold and hot ends."),
       ("Opacity", "Layer transparency."),
-      ("Apply Color Ramp to Layer", "Applies the chosen palette and stretch to the layer. Apply again with another palette whenever you like."),
-      ("Export RGB view...", "Saves the picture, in the chosen palette, as a colour image. It holds display colours only; calculate temperatures on the original band.")],
+      ("Apply Color Ramp to Layer", "Applies the chosen palette and stretch to the layer (or, with Original, restores the layer's own look). Apply again with another choice whenever you like."),
+      ("Export RGB view...", "Saves the coloured picture as an image. It holds display colours only; calculate temperatures on the original band.")],
      "The layer is restyled in place.")
 
 tool("layer_display_widget", "Display & Enhancement",
