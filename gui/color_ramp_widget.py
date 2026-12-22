@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Any
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtXml import QDomDocument
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
@@ -44,12 +45,11 @@ try:
 except ImportError:
     from gui.layer_combo import LayerCombo
 from qgis.core import (
+    QgsMapLayer,
     QgsProject,
     QgsRasterLayer,
     QgsRasterBandStats,
     QgsSingleBandPseudoColorRenderer,
-    QgsSingleBandGrayRenderer,
-    QgsContrastEnhancement,
     QgsRasterShader,
     QgsColorRampShader,
     QgsColorRamp,
@@ -132,8 +132,11 @@ COLOR_RAMP_DEFINITIONS = {
 }
 
 
-#: Palette key for the plain single-band grey renderer (not a colour ramp).
-GRAYSCALE_KEY = "gray"
+#: Palette key of the "Original (as loaded)" choice: not a ramp, it restores the layer's own look.
+ORIGINAL_KEY = "original"
+#: Layer custom property holding the layer's symbology as it was before the first ramp was applied
+#: (QGIS style XML). It lives on the layer, so it is saved with the project.
+ORIGINAL_PROP = "tips/original_symbology"
 
 
 class ColorRampWidget(CollapsibleCard):
@@ -179,9 +182,8 @@ class ColorRampWidget(CollapsibleCard):
         self.combo_palette.addItem("Magma", "magma")
         self.combo_palette.addItem("White Hot", "white_hot")
         self.combo_palette.addItem("Black Hot", "black_hot")
-        # Not a colour ramp but QGIS's own "Singleband gray" renderer, offered with the ramps so it can
-        # be applied (or applied again after a ramp) whenever it is wanted.
-        self.combo_palette.addItem("Grayscale (Single Band Gray)", GRAYSCALE_KEY)
+        # Not a ramp: puts the layer back to the look it had before any ramp was applied.
+        self.combo_palette.addItem("Original (as loaded)", ORIGINAL_KEY)
         self.combo_palette.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         grid.addWidget(lbl_palette, 0, 0)
         grid.addWidget(self.combo_palette, 0, 1)
@@ -283,6 +285,8 @@ class ColorRampWidget(CollapsibleCard):
         btn_row.addWidget(self.btn_export)
         layout.addLayout(btn_row)
 
+        self.combo_palette.currentIndexChanged.connect(self._on_palette_changed)
+        self._on_palette_changed()
         self._refresh_bands()
 
     # ── Internal Helpers ───────────────────────────────────────────────────
@@ -330,6 +334,14 @@ class ColorRampWidget(CollapsibleCard):
             if layer.renderer():
                 layer.renderer().setOpacity(opacity)
             layer.triggerRepaint()
+
+    def _on_palette_changed(self, *_):
+        """Stretch, invert and Export only mean something for a colour ramp, not for "Original"."""
+        ramp = self.combo_palette.currentData() != ORIGINAL_KEY
+        for w in (self.combo_stretch, self.chk_invert, self.custom_range_container, self.btn_export):
+            w.setEnabled(ramp)
+        self.btn_export.setToolTip("Saves display colours only. Calculate temperatures on the original band."
+                                   if ramp else "Choose a colour ramp to export its picture.")
 
     def _on_stretch_changed(self, idx: int):
         mode = self.combo_stretch.currentData()
@@ -460,37 +472,6 @@ class ColorRampWidget(CollapsibleCard):
 
         return renderer
 
-    def _build_gray_renderer(
-        self,
-        layer: QgsRasterLayer,
-        band: int,
-        min_val: float,
-        max_val: float,
-        invert: bool
-    ) -> QgsSingleBandGrayRenderer:
-        """QGIS "Singleband gray": black (low) to white (high), or the reverse when inverted, stretched
-        between the chosen limits. Display only; stored values are never touched."""
-        provider = layer.dataProvider()
-        renderer = QgsSingleBandGrayRenderer(provider, band)
-        renderer.setGradient(QgsSingleBandGrayRenderer.WhiteToBlack if invert
-                             else QgsSingleBandGrayRenderer.BlackToWhite)
-        ce = QgsContrastEnhancement(provider.dataType(band))
-        ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum, True)
-        ce.setMinimumValue(float(min_val))
-        ce.setMaximumValue(float(max_val))
-        renderer.setContrastEnhancement(ce)
-        if layer.renderer() is not None:
-            renderer.setOpacity(layer.renderer().opacity())
-        else:
-            renderer.setOpacity(float(self.slider_opacity.value()) / 100.0)
-        return renderer
-
-    def _build_renderer(self, layer, band, palette_key, min_val, max_val, invert):
-        """The renderer for the chosen palette: single-band grey, or a colour ramp."""
-        if palette_key == GRAYSCALE_KEY:
-            return self._build_gray_renderer(layer, band, min_val, max_val, invert)
-        return self._build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert)
-
     # ── Action Handlers ────────────────────────────────────────────────────
 
     def _on_apply_clicked(self):
@@ -503,26 +484,23 @@ class ColorRampWidget(CollapsibleCard):
         palette_key = self.combo_palette.currentData()
         invert = self.chk_invert.isChecked()
 
+        if palette_key == ORIGINAL_KEY:
+            self._restore_original(layer)
+            return
+
         try:
             min_val, max_val = self._calculate_stretch_range(layer, band)
-            renderer = self._build_renderer(layer, band, palette_key, min_val, max_val, invert)
+            renderer = self._build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert)
             st = stats_for(layer, band)
-            if isinstance(renderer, QgsSingleBandPseudoColorRenderer) and self.combo_stretch.currentData() != "minmax":
+            if self.combo_stretch.currentData() != "minmax":
                 fn = renderer.shader().rasterShaderFunction()
                 items = fn.colorRampItemList()
                 for index, bound in ((0, st.minimumValue), (-1, st.maximumValue)):
                     items[index].label = "Display {:.9g} | Data {:.9g}".format(items[index].value, bound)
                 fn.setColorRampItemList(items)
+            self._remember_original(layer)
             layer.setRenderer(renderer)
-            layer.triggerRepaint()
-            if hasattr(layer, "emitStyleChanged"):
-                layer.emitStyleChanged()
-
-            if self.iface and hasattr(self.iface, "layerTreeView"):
-                try:                    # the legend refresh is cosmetic: it must never undo "applied"
-                    self.iface.layerTreeView().refreshLayerSymbology(layer.id())
-                except Exception:
-                    pass
+            self._refresh_layer(layer)
 
             if self.iface and hasattr(self.iface, "messageBar"):
                 self.iface.messageBar().pushSuccess(
@@ -531,6 +509,74 @@ class ColorRampWidget(CollapsibleCard):
                 )
         except Exception as e:
             QMessageBox.critical(self, "Error Applying Color Ramp", f"Failed to apply thermal color ramp:\n{str(e)}")
+
+    # ── "Original": remember and restore the layer's own look ──────────────
+
+    @staticmethod
+    def _symbology_xml(layer: QgsMapLayer) -> str:
+        doc = QDomDocument("qgis")
+        layer.exportNamedStyle(doc, categories=QgsMapLayer.Symbology)
+        return doc.toString()
+
+    @staticmethod
+    def _apply_symbology_xml(layer: QgsMapLayer, xml: str) -> bool:
+        doc = QDomDocument()
+        if not doc.setContent(xml):
+            return False
+        result = layer.importNamedStyle(doc, categories=QgsMapLayer.Symbology)
+        return bool(result[0] if isinstance(result, tuple) else result)
+
+    def _remember_original(self, layer: QgsRasterLayer) -> None:
+        """Keeps the layer's look from before the first ramp, once. Applying more ramps later never
+        overwrites it, so "Original" always means before TIPS coloured the layer."""
+        if layer.customProperty(ORIGINAL_PROP):
+            return
+        layer.setCustomProperty(ORIGINAL_PROP, self._symbology_xml(layer))
+
+    def _refresh_layer(self, layer: QgsRasterLayer) -> None:
+        layer.triggerRepaint()
+        if hasattr(layer, "emitStyleChanged"):
+            layer.emitStyleChanged()
+        if self.iface and hasattr(self.iface, "layerTreeView"):
+            try:                    # the legend refresh is cosmetic: it must never undo "applied"
+                self.iface.layerTreeView().refreshLayerSymbology(layer.id())
+            except Exception:
+                pass
+
+    def _restore_original(self, layer: QgsRasterLayer) -> None:
+        """Puts the layer back to the look it had before a colour ramp was applied.
+
+        1. The remembered look (kept on the layer, so it also survives saving the project).
+        2. Otherwise, if a ramp is on the layer but nothing was remembered (it was applied by an
+           older version), QGIS's default look for that file, as if it had just been loaded.
+        3. Otherwise there is nothing to undo and the layer is left exactly as it is.
+        """
+        saved = layer.customProperty(ORIGINAL_PROP)
+        try:
+            if saved:
+                ok = self._apply_symbology_xml(layer, saved)
+                how = "its original look"
+            elif isinstance(layer.renderer(), QgsSingleBandPseudoColorRenderer):
+                fresh = QgsRasterLayer(layer.source(), layer.name(), layer.providerType())
+                ok = fresh.isValid() and self._apply_symbology_xml(layer, self._symbology_xml(fresh))
+                how = "QGIS's default look"
+            else:
+                self._note("{} is already in its original look.".format(layer.name()))
+                return
+            if not ok:
+                raise RuntimeError("the saved look could not be applied")
+            self._refresh_layer(layer)
+            self._on_layer_selection_changed(layer)            # keeps the opacity slider in step
+            self._note("{} is back to {}.".format(layer.name(), how))
+        except Exception as e:
+            QMessageBox.critical(self, "Original Not Restored", "Could not restore the original look: {}".format(e))
+
+    def _note(self, text: str) -> None:
+        if self.iface and hasattr(self.iface, "messageBar"):
+            try:
+                self.iface.messageBar().pushSuccess("Thermal Color Ramp", text)
+            except Exception:
+                pass
 
     def _on_export_clicked(self):
         """Exports the styled thermal raster as a 3-band RGB GeoTIFF into centralized output folder."""
@@ -551,7 +597,7 @@ class ColorRampWidget(CollapsibleCard):
 
         try:
             min_val, max_val = self._calculate_stretch_range(layer, band)
-            renderer = self._build_renderer(layer, band, palette_key, min_val, max_val, invert)
+            renderer = self._build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert)
 
             pipe = QgsRasterPipe()
             pipe.set(layer.dataProvider().clone())
