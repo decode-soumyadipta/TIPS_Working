@@ -283,8 +283,8 @@ tool("geolink_widget", "Geo-Linking",
 tool("color_ramp_widget", "Colour Ramp",
      "Applies a thermal palette to a layer so hot and cold read at a glance. This changes only how the layer is **drawn**, never its values.",
      [("Thermal Input Layer", "The layer to colour."),
-      ("Thermal Palette", "**SatVu Default** (slate, pale blue, amber, orange; the provider's own colour style, kept inside TIPS so no file is needed), VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Original (as loaded)**. "
-                         "Original is not a ramp: it takes any ramp off and puts the layer back to the look it had before TIPS coloured it, "
+      ("Thermal Palette", "**SatVu Default** (slate, pale blue, amber, orange; the provider's own colour style, kept inside TIPS so no file is needed), VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Grayscale**. "
+                         "Grayscale is not a ramp: it takes any ramp off and puts the layer back to the look it had before TIPS coloured it, "
                          "including its own colours, stretch and opacity. It works after several ramps in a row (it goes back to before the first), "
                          "and the old look is kept on the layer, so it also works after you save and reopen the project. "
                          "If a ramp was applied by an older version and nothing was remembered, you get QGIS's default look for the file; "
@@ -297,7 +297,7 @@ tool("color_ramp_widget", "Colour Ramp",
       ("Raster Band / Min / Max", "The band to draw, and (for Custom Range) the limits."),
       ("Invert Palette", "Swaps cold and hot ends."),
       ("Opacity", "Layer transparency."),
-      ("Apply Color Ramp to Layer", "Applies the chosen palette and stretch to the layer (or, with Original, restores the layer's own look). Apply again with another choice whenever you like."),
+      ("Apply Color Ramp to Layer", "Applies the chosen palette and stretch to the layer (or, with Grayscale, restores the layer's own look). Apply again with another choice whenever you like."),
       ("Export RGB view...", "Saves the coloured picture as an image. It holds display colours only; calculate temperatures on the original band.")],
      "The layer is restyled in place.")
 

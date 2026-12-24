@@ -138,7 +138,7 @@ COLOR_RAMP_DEFINITIONS = {
 }
 
 
-#: Palette key of the "Original (as loaded)" choice: not a ramp, it restores the layer's own look.
+#: Palette key of the "Grayscale" choice: not a ramp, it restores the layer's own look.
 ORIGINAL_KEY = "original"
 #: Layer custom property holding the layer's symbology as it was before the first ramp was applied
 #: (QGIS style XML). It lives on the layer, so it is saved with the project.
@@ -211,7 +211,7 @@ def percentile_range(layer, band=1):
 
 def apply_default_style(layer):
     """Colour a freshly loaded thermal layer in the SatVu default scheme and remember how it looked
-    before (so "Original (as loaded)" still works). Leaves a layer alone that already has a ramp.
+    before (so "Grayscale" still works). Leaves a layer alone that already has a ramp.
     Returns True when the style was applied."""
     try:
         if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.bandCount() != 1:
@@ -292,7 +292,7 @@ class ColorRampWidget(CollapsibleCard):
         self.combo_palette.addItem("White Hot", "white_hot")
         self.combo_palette.addItem("Black Hot", "black_hot")
         # Not a ramp: puts the layer back to the look it had before any ramp was applied.
-        self.combo_palette.addItem("Original (as loaded)", ORIGINAL_KEY)
+        self.combo_palette.addItem("Grayscale", ORIGINAL_KEY)
         self.combo_palette.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         grid.addWidget(lbl_palette, 0, 0)
         grid.addWidget(self.combo_palette, 0, 1)

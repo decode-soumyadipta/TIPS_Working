@@ -1,4 +1,4 @@
-"""Colour Ramp: "Original (as loaded)" puts the layer back to the look it had before any ramp.
+"""Colour Ramp: "Grayscale" puts the layer back to the look it had before any ramp.
 
 * it is a palette choice, applied with the normal Apply button (no Reset button, no grayscale choice),
 * it restores the layer's own look exactly (a tuned grey stretch and opacity, or a ramp it was loaded with),
@@ -110,8 +110,8 @@ try:
 
     print("1. it is a palette choice")
     keys = [widget.combo_palette.itemData(i) for i in range(widget.combo_palette.count())]
-    check(keys[-1] == "original" and widget.combo_palette.itemText(len(keys) - 1) == "Original (as loaded)",
-          "the palette list ends with 'Original (as loaded)': %s" % keys)
+    check(keys[-1] == "original" and widget.combo_palette.itemText(len(keys) - 1) == "Grayscale",
+          "the palette list ends with 'Grayscale': %s" % keys)
     check("gray" not in keys, "there is no grayscale entry")
     check(not hasattr(widget, "btn_reset"), "there is no Reset button")
 
