@@ -235,6 +235,34 @@ def apply_default_style(layer):
         return False
 
 
+def style_like_with_full_range(target, source):
+    """Give ``target`` (e.g. a super-resolved layer) the palette of ``source`` stretched over the *whole*
+    data range, so the hottest and coldest pixels are not clipped off by a 2 %-98 % cut.
+    Returns True when it did; otherwise the caller keeps a plain copy of the source's style."""
+    try:
+        if not isinstance(source.renderer(), QgsSingleBandPseudoColorRenderer):
+            return False
+        palette = source.customProperty(RAMP_PROPS[0]) or satvu.KEY
+        if palette not in COLOR_RAMP_DEFINITIONS:
+            return False
+        invert = source.customProperty(RAMP_PROPS[2]) == "1"
+        lo = hi = None
+        for lyr in (source, target):
+            st = stats_for(lyr, 1)
+            if math.isfinite(st.minimumValue) and math.isfinite(st.maximumValue):
+                lo = st.minimumValue if lo is None else min(lo, st.minimumValue)
+                hi = st.maximumValue if hi is None else max(hi, st.maximumValue)
+        if lo is None or hi is None or not hi > lo:
+            return False
+        renderer = build_pseudo_renderer(target, 1, palette, lo, hi, invert,
+                                         fallback_opacity=source.renderer().opacity())
+        target.setRenderer(renderer)
+        set_ramp_properties(target, palette, "minmax", invert)
+        return True
+    except Exception:
+        return False
+
+
 #: What the Colour Ramp page last applied to a layer (palette, stretch, invert), saved with the project,
 #: so the page can show the layer's current settings when it is selected.
 RAMP_PROPS = ("tips/ramp_palette", "tips/ramp_stretch", "tips/ramp_invert")

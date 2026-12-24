@@ -147,12 +147,13 @@ def build(out_dir: str, include_model: bool = True, include_vendor: bool = False
             n = copy_tree(src, os.path.join(pkg, MODEL_DIR))
             report[MODEL_DIR + os.sep] = n
             total += n
-        # The inference runner the model is launched through (core/sr_engine.py).
-        runner = os.path.join("AnyTSRpp-superresolution", "infer_satvu.py")
-        if os.path.isfile(os.path.join(HERE, runner)):
-            shutil.copy2(os.path.join(HERE, runner), os.path.join(pkg, runner))
-            report[runner] = os.path.getsize(os.path.join(HERE, runner))
-            total += report[runner]
+        # The inference runner the model is launched through (core/sr_engine.py) and its helper module.
+        for name in ("infer_satvu.py", "range_restore.py"):
+            runner = os.path.join("AnyTSRpp-superresolution", name)
+            if os.path.isfile(os.path.join(HERE, runner)):
+                shutil.copy2(os.path.join(HERE, runner), os.path.join(pkg, runner))
+                report[runner] = os.path.getsize(os.path.join(HERE, runner))
+                total += report[runner]
 
     # A ready-made compute environment (Python + PyTorch/CUDA + OpenCV + rasterio
     # + SimpleITK). The plugin finds vendor/env/python.exe first, so the target

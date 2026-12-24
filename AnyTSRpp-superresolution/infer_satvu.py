@@ -15,6 +15,8 @@ import argparse
 import math
 import time
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from range_restore import restore_range
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -289,7 +291,8 @@ class AnyTSRpp(nn.Module):
 # Robust Batched Tiled Inference Engine with Overlap Blending & Mask Preservation
 # ==============================================================================
 
-def run_tiled_inference(model, img_2d, scale=(4.0, 4.0), patch_size=64, overlap=16, nodata_val=None, device="cuda", batch_size=2):
+def run_tiled_inference(model, img_2d, scale=(4.0, 4.0), patch_size=64, overlap=16, nodata_val=None, device="cuda", batch_size=2,
+                      restore_range_flag=True):
     """
     Batched parallel tiled inference on GPU/CPU with smooth Hann window partition-of-unity blending,
     strict NoData swath shape preservation, and smooth radiometric reconstruction.
@@ -478,6 +481,14 @@ def run_tiled_inference(model, img_2d, scale=(4.0, 4.0), patch_size=64, overlap=
     except ImportError:
         pass  # scipy not available, use raw model output
 
+    # 6b. Put the value range back: blending and smoothing pull the hottest/coldest pixels toward the mean
+    # (the upper range ended well below the input's). Quantile matching restores both tails exactly.
+    if restore_range_flag and np.any(valid_mask):
+        try:
+            sr_data = restore_range(sr_data, out_valid_mask, img_2d[valid_mask])
+        except Exception as exc:
+            print(f"Warning: range restoration skipped ({exc})", flush=True)
+
     # 7. Fill NoData with NaN so margins are 100% transparent in QGIS
     sr_data[~out_valid_mask] = np.nan
 
@@ -499,6 +510,8 @@ def main():
     parser.add_argument("--overlap", type=int, default=16, help="Tile overlap in pixels")
     parser.add_argument("--device", type=str, default="cuda", help="Compute device ('cuda' or 'cpu')")
     parser.add_argument("--batch_size", type=int, default=2, help="Batch size for GPU tiled processing")
+    parser.add_argument("--no_restore_range", action="store_true",
+                        help="Keep the raw network range instead of restoring the input's value range")
     args = parser.parse_args()
 
     if not os.path.exists(args.input):
@@ -598,7 +611,8 @@ def main():
         overlap=args.overlap,
         nodata_val=nodata_val,
         device=dev,
-        batch_size=args.batch_size
+        batch_size=args.batch_size,
+        restore_range_flag=not args.no_restore_range
     )
 
     # Save output GeoTIFF with preserved georeferencing & NoData

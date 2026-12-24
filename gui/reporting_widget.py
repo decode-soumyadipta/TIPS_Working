@@ -13,6 +13,7 @@ preview is exactly what is exported.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import math
 import os
@@ -47,6 +48,7 @@ from qgis.PyQt.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -72,10 +74,14 @@ from qgis.core import (
 )
 
 try:
+    from .report_annotations import paint_annotation, new_state
+    from .report_editor import ReportEditorDialog
     from .styles import SECONDARY_BUTTON_STYLE
     from ..core.path_manager import PathManager
     from ..core.reporting import resolve_report_path
 except (ImportError, ValueError):
+    from gui.report_annotations import paint_annotation, new_state
+    from gui.report_editor import ReportEditorDialog
     from gui.styles import SECONDARY_BUTTON_STYLE
     from core.path_manager import PathManager
     from core.reporting import resolve_report_path
@@ -110,65 +116,7 @@ class _PreviewLabel(QLabel):
         self.resized.emit()
 
 
-class ReportPreviewDialog(QDialog):
-    """Large, scrollable preview of every page. Stays in step with the report."""
-
-    ZOOMS = (("Fit width", 0), ("50%", 0.5), ("75%", 0.75), ("100%", 1.0), ("150%", 1.5), ("200%", 2.0))
-
-    def __init__(self, owner, parent=None):
-        super().__init__(parent)
-        self.owner = owner
-        self.setWindowTitle("TIPS report preview")
-        self.resize(900, 1000)
-        outer = QVBoxLayout(self)
-        bar = QHBoxLayout()
-        bar.addWidget(QLabel("Zoom"))
-        self.zoom = QComboBox()
-        for label, value in self.ZOOMS:
-            self.zoom.addItem(label, value)
-        self.zoom.currentIndexChanged.connect(self.refresh)
-        bar.addWidget(self.zoom)
-        self.info = QLabel("")
-        bar.addWidget(self.info, 1)
-        export = QPushButton("Export PDF")
-        export.clicked.connect(self.owner.export_current_canvas)
-        bar.addWidget(export)
-        outer.addLayout(bar)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.holder = QWidget()
-        self.column = QVBoxLayout(self.holder)
-        self.column.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
-        self.column.setSpacing(18)
-        self.scroll.setWidget(self.holder)
-        outer.addWidget(self.scroll)
-        self.labels = []
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if self.zoom.currentData() == 0:
-            self.refresh()
-
-    def refresh(self, *args):
-        entries = self.owner.entries()
-        while len(self.labels) < len(entries):
-            label = QLabel()
-            label.setStyleSheet("background:white; border:1px solid #888;")
-            self.column.addWidget(label, 0, Qt.AlignHCenter)
-            self.labels.append(label)
-        for label in self.labels[len(entries):]:
-            label.hide()
-        zoom = self.zoom.currentData()
-        view = self.scroll.viewport().width() - 40
-        width = max(300, view) if not zoom else round(794 * zoom)
-        dpr = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
-        for label, entry in zip(self.labels, entries):
-            image, _ = self.owner.render_entry(entry, round(width * dpr))
-            image.setDevicePixelRatio(dpr)
-            label.setPixmap(QPixmap.fromImage(image))
-            label.setFixedSize(width, round(width * PAGE_H / PAGE_W))
-            label.show()
-        self.info.setText("{} page{}".format(len(entries), "" if len(entries) == 1 else "s"))
+ReportPreviewDialog = ReportEditorDialog      # the expanded view is now the editor
 
 
 class ReportingWidget(QWidget):
@@ -182,6 +130,8 @@ class ReportingWidget(QWidget):
         weakref.finalize(self, self.folder.cleanup)
         self.logo = QImage()
         self._images = {}
+        self.cover_state = new_state()          # edits and annotations of the cover page
+        self._page_state = {}                   # same for each map page, keyed by its snapshot file
         self._current = 0
         self._dialog = None
         self._refreshing = False
@@ -244,7 +194,7 @@ class ReportingWidget(QWidget):
         self.report_summary = QPlainTextEdit()
         self.report_summary.setFixedHeight(90)
         for w, text in ((self.report_title, "Report title"), (self.report_site, "Site or area"),
-                        (self.report_author, "Prepared by"), (self.report_summary, "Summary")):
+                        (self.report_author, "Prepared by"), (self.report_summary, "Executive summary")):
             w.setPlaceholderText(text)
             w.textChanged.connect(self.schedule_preview)
             cover.addWidget(w)
@@ -289,7 +239,7 @@ class ReportingWidget(QWidget):
         self.palette.toggled.connect(self.schedule_preview)
         el.addWidget(self.palette)
         self.export_button = QPushButton("Export PDF")
-        self.export_button.clicked.connect(self.export_current_canvas)
+        self.export_button.clicked.connect(lambda *_: self.export_pdf_dialog())
         el.addWidget(self.export_button)
         el.addStretch()
         self.tabs.addTab(export_tab, "Export")
@@ -355,6 +305,7 @@ class ReportingWidget(QWidget):
             item = self.pages.takeItem(self.pages.currentRow())
             path = item.data(Qt.UserRole)["path"]
             self._images.pop(path, None)
+            self._page_state.pop(path, None)
             try:
                 os.unlink(path)
             except OSError:
@@ -377,6 +328,7 @@ class ReportingWidget(QWidget):
             else:
                 old = item.data(Qt.UserRole)["path"]
                 self._images.pop(old, None)
+                self._page_state[data["path"]] = self._page_state.pop(old, new_state())   # Update map keeps the edits
                 try:
                     os.unlink(old)
                 except OSError:
@@ -467,51 +419,149 @@ class ReportingWidget(QWidget):
         total = len(pages) + (1 if cover else 0)
         out = []
         if cover:
-            out.append(dict(kind="cover", pages=pages, total=total))
+            out.append(dict(kind="cover", pages=pages, total=total, state=self.cover_state))
         for i, page in enumerate(pages):
-            out.append(dict(kind="map", page=page, fig=i + 1, number=i + 1 + (1 if cover else 0), total=total))
+            out.append(dict(kind="map", page=page, fig=i + 1, number=i + 1 + (1 if cover else 0), total=total,
+                            state=self.state_of(page)))
         if not pages:
             out.append(dict(kind="empty", number=len(out) + 1, total=max(total, len(out) + 1)))
         return out
+
+    def state_of(self, page):
+        """Edits and annotations of a map page (kept beside the page, not inside the stored item)."""
+        return self._page_state.setdefault(page["path"], new_state())
 
     def entry_index_for_row(self, row):
         return max(0, row) + (1 if self.cover_box.isChecked() else 0)
 
     # -------------------------------------------------------------- drawing
     @staticmethod
-    def font(p, size, bold=False, italic=False):
-        font = QFont("Arial")
+    def font(p, size, bold=False, italic=False, underline=False, family="Arial"):
+        font = QFont(family or "Arial")
         font.setPixelSize(max(1, int(size)))
         font.setBold(bold)
         font.setItalic(italic)
+        font.setUnderline(underline)
         p.setFont(font)
 
-    def fit_text(self, p, rect, text, sizes, flags, bold=False):
-        """Draw ``text`` at the largest size in ``sizes`` that fits ``rect``."""
-        for size in sizes:
-            self.font(p, size, bold)
-            if p.boundingRect(QRectF(rect), flags, text).height() <= rect.height() + 0.5:
-                p.drawText(QRectF(rect), flags, text)
-                return True
-        p.drawText(QRectF(rect), flags, text)
-        return False
+    def tfont(self, p, ov, size, bold=False, italic=False):
+        """Font for an element's text: its own defaults, then whatever the user changed in the editor."""
+        self.font(p, size, ov.get("bold", bold), ov.get("italic", italic), ov.get("underline", False),
+                  ov.get("family") or "Arial")
 
-    def draw_header(self, p, meta):
+    @staticmethod
+    def tcolor(ov, default):
+        """Text colour of an element, with the transparency the user gave the text."""
+        c = QColor(ov["color"]) if ov.get("color") else QColor(default)
+        if ov.get("text_alpha") is not None:
+            c.setAlpha(int(ov["text_alpha"]))
+        return c
+
+    @staticmethod
+    def el_bg(p, ov, rect):
+        """The element's background, when it has one (a colour with its own opacity)."""
+        if ov.get("bg"):
+            c = QColor(ov["bg"])
+            c.setAlpha(int(ov.get("bg_alpha", 255)))
+            p.fillRect(QRectF(rect).adjusted(-14, -8, 14, 8), c)
+
+    _ALIGN = {"left": Qt.AlignLeft, "center": Qt.AlignHCenter, "right": Qt.AlignRight, "justify": Qt.AlignJustify}
+
+    @classmethod
+    def talign(cls, ov, flags):
+        """``flags`` with the horizontal alignment the user chose, if any."""
+        if ov.get("align") in cls._ALIGN:
+            flags = (flags & ~int(Qt.AlignLeft | Qt.AlignRight | Qt.AlignHCenter | Qt.AlignJustify)) | int(cls._ALIGN[ov["align"]])
+        return flags
+
+    # -- movable elements ----------------------------------------------------------------------
+    def el_begin(self, p, entry, eid, rect, kind="text"):
+        """Start drawing one element of the page. Applies the move and size the user gave it and records
+        where it ends up (so the editor can select it). Returns its settings, or None when it is hidden."""
+        ov = (entry.get("state") or {}).get("edits", {}).get(eid, {})
+        if ov.get("hidden"):
+            return None
+        rect = QRectF(rect)
+        dx, dy, sc = ov.get("dx", 0), ov.get("dy", 0), ov.get("scale", 1.0)
+        p.save()
+        p.translate(dx, dy)
+        if sc != 1.0:
+            p.translate(rect.x(), rect.y())
+            p.scale(sc, sc)
+            p.translate(-rect.x(), -rect.y())
+        entry.setdefault("_regions", []).append(dict(
+            id=eid, kind=kind, size=None, base=QRectF(rect), scale=sc, dx=dx, dy=dy,
+            rect=QRectF(rect.x() + dx, rect.y() + dy, rect.width() * sc, rect.height() * sc)))
+        return ov
+
+    @staticmethod
+    def el_end(p):
+        p.restore()
+
+    @staticmethod
+    def el_hit(entry, bounding, size=None):
+        """Narrow the element's clickable area to what was really drawn (``bounding`` is in the element's
+        own, untransformed coordinates; the move and size the user gave it are applied here)."""
+        reg = entry["_regions"][-1]
+        base = reg["base"]
+        sc, dx, dy = reg["scale"], reg["dx"], reg["dy"]
+        reg["rect"] = QRectF(base.x() + (bounding.x() - base.x()) * sc + dx,
+                             base.y() + (bounding.y() - base.y()) * sc + dy,
+                             bounding.width() * sc, bounding.height() * sc)
+        if size:
+            reg["size"] = size
+
+    def fit_text(self, p, rect, text, sizes, flags, bold=False, ov=None, entry=None):
+        """Draw ``text`` at the largest size in ``sizes`` that fits ``rect`` (or the size the user chose)."""
+        ov = ov or {}
+        if ov.get("size"):
+            sizes = (ov["size"],)
+        flags = self.talign(ov, flags)
+        used = sizes[-1]
+        for size in sizes:
+            self.tfont(p, ov, size, bold)
+            if p.boundingRect(QRectF(rect), flags, text).height() <= rect.height() + 0.5:
+                used = size
+                break
+        self.tfont(p, ov, used, bold)
+        if p.boundingRect(QRectF(rect), flags, text).height() > rect.height() + 0.5:
+            # a size the user fixed can be too big for the box: let the text run down from the top
+            flags = (flags & ~int(Qt.AlignVCenter | Qt.AlignBottom)) | int(Qt.AlignTop)
+        bound = p.boundingRect(QRectF(rect), flags, text)
+        self.el_bg(p, ov, bound)
+        p.drawText(QRectF(rect), flags, text)
+        if entry is not None:
+            self.el_hit(entry, bound, used)
+        return used
+
+    def draw_header(self, p, meta, entry=None):
+        entry = entry if entry is not None else {}
+        ov = self.el_begin(p, entry, "header", QRectF(MARGIN, 60, PAGE_W - 2 * MARGIN, 130))
+        if ov is None:
+            return
         x = MARGIN
         if not self.logo.isNull():
             logo = self.logo.scaled(520, 110, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             p.drawImage(MARGIN, 60 + (110 - logo.height()) // 2, logo)
             x = MARGIN + logo.width() + 40
-        self.font(p, 30)
-        p.setPen(GREY)
+        self.tfont(p, ov, ov.get("size", 30))
+        p.setPen(self.tcolor(ov, GREY))
         name = p.fontMetrics().elidedText(meta["title"], Qt.ElideRight, PAGE_W - MARGIN - x)
-        p.drawText(QRect(x, 60, PAGE_W - MARGIN - x, 110), Qt.AlignVCenter | Qt.AlignRight, name)
+        p.drawText(QRect(x, 60, PAGE_W - MARGIN - x, 110),
+                   self.talign(ov, Qt.AlignVCenter | Qt.AlignRight), name)
         p.fillRect(MARGIN, 185, PAGE_W - 2 * MARGIN, 3, TEAL)
+        self.el_end(p)
 
-    def draw_footer(self, p, number, total):
-        self.font(p, 28)
-        p.setPen(GREY)
-        p.drawText(QRect(0, 2840, PAGE_W, 60), Qt.AlignCenter, "{} / {}".format(number, total))
+    def draw_footer(self, p, number, total, entry=None):
+        entry = entry if entry is not None else {}
+        ov = self.el_begin(p, entry, "footer", QRectF(0, 2840, PAGE_W, 60))
+        if ov is None:
+            return
+        self.tfont(p, ov, ov.get("size", 28))
+        p.setPen(self.tcolor(ov, GREY))
+        p.drawText(QRect(0, 2840, PAGE_W, 60), self.talign(ov, Qt.AlignCenter), "{} / {}".format(number, total))
+        self.el_hit(entry, QRectF(PAGE_W / 2 - 120, 2840, 240, 60))
+        self.el_end(p)
 
     def paint(self, p, entry, meta=None):
         """Draw one page into the 2100 x 2970 logical space."""
@@ -521,6 +571,7 @@ class ReportingWidget(QWidget):
         p.setRenderHint(QPainter.TextAntialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         try:
+            entry["_regions"] = []
             p.fillRect(0, 0, PAGE_W, PAGE_H, Qt.white)
             kind = entry["kind"]
             if kind == "cover":
@@ -532,57 +583,82 @@ class ReportingWidget(QWidget):
                 p.setPen(GREY)
                 p.drawText(QRect(MARGIN, 1100, PAGE_W - 2 * MARGIN, 600), Qt.AlignCenter | Qt.TextWordWrap,
                            "No map pages yet.\nFrame the map, then press “Add view”.")
+            for annotation in (entry.get("state") or {}).get("annots", []):
+                paint_annotation(p, annotation)               # drawn last: on top of the page and of the map
         finally:
             p.restore()
 
     def paint_cover(self, p, entry, meta):
         pages = entry["pages"]
+        full = PAGE_W - 2 * MARGIN
         if not self.logo.isNull():
-            logo = self.logo.scaled(620, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            p.drawImage(MARGIN, 150, logo)
-        p.fillRect(MARGIN, 520, 260, 10, TEAL)
-        p.setPen(NAVY)
+            ov = self.el_begin(p, entry, "logo", QRectF(MARGIN, 150, 620, 260), "image")
+            if ov is not None:
+                logo = self.logo.scaled(620, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                p.drawImage(MARGIN, 150, logo)
+                self.el_hit(entry, QRectF(MARGIN, 150, logo.width(), logo.height()))
+                self.el_end(p)
         flags = Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop
-        self.fit_text(p, QRect(MARGIN, 590, PAGE_W - 2 * MARGIN, 330), meta["title"], (112, 96, 80, 64), flags, True)
+        ov = self.el_begin(p, entry, "title", QRectF(MARGIN, 520, full, 400))
+        if ov is not None:
+            p.fillRect(MARGIN, 520, 260, 10, TEAL)
+            p.setPen(self.tcolor(ov, NAVY))
+            self.fit_text(p, QRect(MARGIN, 590, full, 330), meta["title"], (112, 96, 80, 64), flags, True, ov, entry)
+            self.el_end(p)
         y = 960
         rows = [("Site", meta["site"]), ("Prepared by", meta["author"]), ("Date", meta["date"])]
         if pages and pages[0].get("crs"):
             rows.append(("Projection", pages[0]["crs"]))
-        for label, value in rows:
-            if not value:
-                continue
-            self.font(p, 30, True)
-            p.setPen(TEAL)
-            p.drawText(QRect(MARGIN, y, 520, 60), Qt.AlignVCenter | Qt.AlignLeft, label.upper())
-            self.font(p, 40)
-            p.setPen(NAVY)
-            p.drawText(QRect(MARGIN + 540, y, PAGE_W - 2 * MARGIN - 540, 60), Qt.AlignVCenter | Qt.AlignLeft, value)
-            y += 80
+        rows = [r for r in rows if r[1]]
+        ov = self.el_begin(p, entry, "details", QRectF(MARGIN, y, full, 80 * max(1, len(rows))))
+        if ov is not None:
+            self.el_bg(p, ov, QRectF(MARGIN, 960, full, max(60, 80 * len(rows))))
+            for label, value in rows:
+                self.font(p, 30, True)
+                p.setPen(TEAL)
+                p.drawText(QRect(MARGIN, y, 520, 60), Qt.AlignVCenter | Qt.AlignLeft, label.upper())
+                self.tfont(p, ov, ov.get("size", 40))
+                p.setPen(self.tcolor(ov, NAVY))
+                p.drawText(QRect(MARGIN + 540, y, full - 540, 60), self.talign(ov, Qt.AlignVCenter | Qt.AlignLeft), value)
+                y += 80
+            self.el_hit(entry, QRectF(MARGIN, 960, full, max(60, 80 * len(rows))))
+            self.el_end(p)
+        else:
+            y += 80 * len(rows)
         y += 50
         if meta["summary"]:
-            self.font(p, 30, True)
-            p.setPen(TEAL)
-            p.drawText(QRect(MARGIN, y, 800, 60), Qt.AlignVCenter | Qt.AlignLeft, "SUMMARY")
-            p.setPen(NAVY)
-            box = QRect(MARGIN, y + 70, PAGE_W - 2 * MARGIN, 560)
-            self.fit_text(p, box, meta["summary"], (40, 36, 32, 28), flags)
+            ov = self.el_begin(p, entry, "summary", QRectF(MARGIN, y, full, 630))
+            if ov is not None:
+                self.font(p, 30, True)
+                p.setPen(TEAL)
+                p.drawText(QRect(MARGIN, y, 800, 60), Qt.AlignVCenter | Qt.AlignLeft, "EXECUTIVE SUMMARY")
+                p.setPen(self.tcolor(ov, NAVY))
+                box = QRect(MARGIN, y + 70, full, 560)
+                used = self.fit_text(p, box, meta["summary"], (40, 36, 32, 28), flags, False, ov)
+                self.el_hit(entry, QRectF(MARGIN, y, full, 70 + p.boundingRect(QRectF(box), self.talign(ov, flags),
+                                                                                meta["summary"]).height()), used)
+                self.el_end(p)
             y += 680
         if pages:
-            self.font(p, 30, True)
-            p.setPen(TEAL)
-            p.drawText(QRect(MARGIN, y, 800, 60), Qt.AlignVCenter | Qt.AlignLeft, "CONTENTS")
-            y += 80
-            for i, page in enumerate(pages[:14]):
-                if y > 2700:
-                    break
-                self.font(p, 36)
-                p.setPen(NAVY)
-                text = "Figure {}   {}".format(i + 1, page["text"][0] or "Untitled")
-                left = QRect(MARGIN, y, PAGE_W - 2 * MARGIN - 160, 56)
-                p.drawText(left, Qt.AlignVCenter | Qt.AlignLeft,
-                           p.fontMetrics().elidedText(text, Qt.ElideRight, left.width() - 30))
-                p.drawText(QRect(PAGE_W - MARGIN - 140, y, 140, 56), Qt.AlignVCenter | Qt.AlignRight, str(i + 2))
-                y += 66
+            ov = self.el_begin(p, entry, "contents", QRectF(MARGIN, y, full, max(80, 80 + 66 * min(14, len(pages)))))
+            if ov is not None:
+                self.el_bg(p, ov, QRectF(MARGIN, y, full, 80 + 66 * min(14, len(pages))))
+                self.font(p, 30, True)
+                p.setPen(TEAL)
+                p.drawText(QRect(MARGIN, y, 800, 60), Qt.AlignVCenter | Qt.AlignLeft, "CONTENTS")
+                y += 80
+                for i, page in enumerate(pages[:14]):
+                    if y > 2700:
+                        break
+                    self.tfont(p, ov, ov.get("size", 36))
+                    p.setPen(self.tcolor(ov, NAVY))
+                    text = "Figure {}   {}".format(i + 1, page["text"][0] or "Untitled")
+                    left = QRect(MARGIN, y, full - 160, 56)
+                    p.drawText(left, Qt.AlignVCenter | Qt.AlignLeft,
+                               p.fontMetrics().elidedText(text, Qt.ElideRight, left.width() - 30))
+                    p.drawText(QRect(PAGE_W - MARGIN - 140, y, 140, 56), Qt.AlignVCenter | Qt.AlignRight, str(i + 2))
+                    y += 66
+                self.el_end(p)
 
     def image_for(self, path):
         if path not in self._images:
@@ -592,26 +668,34 @@ class ReportingWidget(QWidget):
     def paint_map(self, p, entry, meta):
         page = entry["page"]
         title, sub, notes = page["text"]
-        self.draw_header(p, meta)
+        self.draw_header(p, meta, entry)
         full = PAGE_W - 2 * MARGIN
-        p.setPen(NAVY)
         flags = Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignVCenter
-        self.fit_text(p, QRect(MARGIN, 215, full, 100),
-                      "Figure {}.  {}".format(entry["fig"], title or "Untitled"), (60, 52, 44, 36), flags, True)
+        ov = self.el_begin(p, entry, "title", QRectF(MARGIN, 215, full, 100))
+        if ov is not None:
+            p.setPen(self.tcolor(ov, NAVY))
+            self.fit_text(p, QRect(MARGIN, 215, full, 100),
+                          "Figure {}.  {}".format(entry["fig"], title or "Untitled"), (60, 52, 44, 36), flags, True, ov, entry)
+            self.el_end(p)
         if sub:
-            p.setPen(GREY)
-            self.fit_text(p, QRect(MARGIN, 318, full, 60), sub, (38, 34, 30), flags)
+            ov = self.el_begin(p, entry, "subtitle", QRectF(MARGIN, 318, full, 60))
+            if ov is not None:
+                p.setPen(self.tcolor(ov, GREY))
+                self.fit_text(p, QRect(MARGIN, 318, full, 60), sub, (38, 34, 30), flags, False, ov, entry)
+                self.el_end(p)
 
         has_geo = self.coordinates.isChecked() and "ticks" in page
         has_ramp = self.palette.isChecked() and bool(page.get("ramp"))
         text_flags = Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop
+        notes_ov = (entry.get("state") or {}).get("edits", {}).get("notes", {})
+        notes_flags = self.talign(notes_ov, text_flags)
 
         # Reserve room for the notes first; the map takes what is left, so text always fits.
         notes_size, notes_h = 36, 0
         if notes.strip():
-            for size in (38, 34, 30, 27, 24):
-                self.font(p, size)
-                need = p.boundingRect(QRectF(0, 0, full, 5000), text_flags, notes).height()
+            for size in ((notes_ov["size"],) if notes_ov.get("size") else (38, 34, 30, 27, 24)):
+                self.tfont(p, notes_ov, size)
+                need = p.boundingRect(QRectF(0, 0, full, 5000), notes_flags, notes).height()
                 notes_size, notes_h = size, int(math.ceil(need))
                 if need <= 760:
                     break
@@ -626,32 +710,36 @@ class ReportingWidget(QWidget):
         box = image.size().scaled(full - 30, avail, Qt.KeepAspectRatio)
         left = (PAGE_W - box.width()) // 2
         rect = QRect(left, top, box.width(), box.height())
-        p.drawImage(rect, image)
-        p.setPen(QPen(NAVY, 2))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(rect)
         bottom = top + box.height()
 
-        if has_geo:
+        ov = self.el_begin(p, entry, "map", QRectF(rect).adjusted(-130, -70, 130, 70), "image")
+        if ov is not None:
+            self.el_hit(entry, QRectF(rect))
+            p.drawImage(rect, image)
             p.setPen(QPen(NAVY, 2))
-            self.font(p, 26)
-            for edge, t, lon, lat in page["ticks"]:
-                if edge < 2:
-                    x = left + round(t * box.width())
-                    y = top + edge * box.height()
-                    p.drawLine(x, y, x, y + (12 if edge else -12))
-                    label = "{:.5f}°{}".format(abs(lon), "E" if lon >= 0 else "W")
-                    p.drawText(QRect(x - 140, y + (16 if edge else -62), 280, 46), Qt.AlignCenter, label)
-                else:
-                    x = left + (edge - 2) * box.width()
-                    y = top + round(t * box.height())
-                    p.drawLine(x, y, x + (12 if edge == 3 else -12), y)
-                    p.save()
-                    p.translate(x + (40 if edge == 3 else -40), y)
-                    p.rotate(-90)
-                    label = "{:.5f}°{}".format(abs(lat), "N" if lat >= 0 else "S")
-                    p.drawText(QRect(-140, -24, 280, 48), Qt.AlignCenter, label)
-                    p.restore()
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(rect)
+            if has_geo:
+                p.setPen(QPen(NAVY, 2))
+                self.font(p, 26)
+                for edge, t, lon, lat in page["ticks"]:
+                    if edge < 2:
+                        x = left + round(t * box.width())
+                        y = top + edge * box.height()
+                        p.drawLine(x, y, x, y + (12 if edge else -12))
+                        label = "{:.5f}°{}".format(abs(lon), "E" if lon >= 0 else "W")
+                        p.drawText(QRect(x - 140, y + (16 if edge else -62), 280, 46), Qt.AlignCenter, label)
+                    else:
+                        x = left + (edge - 2) * box.width()
+                        y = top + round(t * box.height())
+                        p.drawLine(x, y, x + (12 if edge == 3 else -12), y)
+                        p.save()
+                        p.translate(x + (40 if edge == 3 else -40), y)
+                        p.rotate(-90)
+                        label = "{:.5f}°{}".format(abs(lat), "N" if lat >= 0 else "S")
+                        p.drawText(QRect(-140, -24, 280, 48), Qt.AlignCenter, label)
+                        p.restore()
+            self.el_end(p)
 
         row = bottom + 120
         if has_geo:
@@ -659,57 +747,77 @@ class ReportingWidget(QWidget):
             base = 10 ** math.floor(math.log10(m))
             length = max(k * base for k in (1, 2, 5) if k * base <= m)
             px = round(box.width() * .2 * length / m)
-            p.fillRect(left, row + 70, px, 8, NAVY)
-            self.font(p, 28)
-            p.setPen(NAVY)
-            p.drawText(left, row + 125, "{:g} km".format(length / 1000) if length >= 1000 else "{:g} m".format(length))
-            p.save()
-            p.translate(left + box.width() - 50, row + 85)
-            p.rotate(page["angle"])
-            p.setPen(QPen(NAVY, 2))
-            p.setBrush(TEAL)
-            p.drawPolygon(QPolygonF([QPointF(0, -58), QPointF(30, 45), QPointF(0, 24), QPointF(-30, 45)]))
-            self.font(p, 34, True)
-            p.drawText(QRect(-35, -111, 70, 50), Qt.AlignCenter, "N")
-            p.restore()
+            ov = self.el_begin(p, entry, "scalebar", QRectF(left, row + 60, max(px, 160), 90), "image")
+            if ov is not None:
+                p.fillRect(left, row + 70, px, 8, NAVY)
+                self.tfont(p, ov, ov.get("size", 28))
+                p.setPen(self.tcolor(ov, NAVY))
+                p.drawText(left, row + 125, "{:g} km".format(length / 1000) if length >= 1000 else "{:g} m".format(length))
+                self.el_end(p)
+            ov = self.el_begin(p, entry, "north", QRectF(left + box.width() - 110, row - 40, 120, 190), "image")
+            if ov is not None:
+                p.save()
+                p.translate(left + box.width() - 50, row + 85)
+                p.rotate(page["angle"])
+                p.setPen(QPen(NAVY, 2))
+                p.setBrush(TEAL)
+                p.drawPolygon(QPolygonF([QPointF(0, -58), QPointF(30, 45), QPointF(0, 24), QPointF(-30, 45)]))
+                self.font(p, 34, True)
+                p.drawText(QRect(-35, -111, 70, 50), Qt.AlignCenter, "N")
+                p.restore()
+                self.el_end(p)
         if has_ramp:
             ramp = page["ramp"]
             lo, hi = ramp[0][0], ramp[-1][0]
             mid = PAGE_W // 2
-            gradient = QLinearGradient(mid - 330, 0, mid + 330, 0)
-            for value, color in ramp:
-                gradient.setColorAt((value - lo) / (hi - lo), QColor(color))
-            p.fillRect(mid - 330, row + 55, 660, 30, gradient)
-            self.font(p, 30)
-            p.setPen(NAVY)
-            p.drawText(QRect(mid - 640, row + 40, 290, 60), Qt.AlignRight | Qt.AlignVCenter, format(lo, ".7g"))
-            p.drawText(QRect(mid + 350, row + 40, 290, 60), Qt.AlignLeft | Qt.AlignVCenter, format(hi, ".7g"))
-            self.font(p, 26)
-            name = p.fontMetrics().elidedText(page.get("layer", ""), Qt.ElideMiddle, 900)
-            p.drawText(QRect(mid - 450, row + 100, 900, 40), Qt.AlignCenter, name)
+            ov = self.el_begin(p, entry, "ramp", QRectF(mid - 640, row + 40, 1280, 110), "image")
+            if ov is not None:
+                gradient = QLinearGradient(mid - 330, 0, mid + 330, 0)
+                for value, color in ramp:
+                    gradient.setColorAt((value - lo) / (hi - lo), QColor(color))
+                p.fillRect(mid - 330, row + 55, 660, 30, gradient)
+                self.tfont(p, ov, ov.get("size", 30))
+                p.setPen(self.tcolor(ov, NAVY))
+                p.drawText(QRect(mid - 640, row + 40, 290, 60), Qt.AlignRight | Qt.AlignVCenter, format(lo, ".7g"))
+                p.drawText(QRect(mid + 350, row + 40, 290, 60), Qt.AlignLeft | Qt.AlignVCenter, format(hi, ".7g"))
+                self.font(p, 26)
+                name = p.fontMetrics().elidedText(page.get("layer", ""), Qt.ElideMiddle, 900)
+                p.drawText(QRect(mid - 450, row + 100, 900, 40), Qt.AlignCenter, name)
+                self.el_end(p)
 
         y = row + info_h
-        self.font(p, 27)
-        p.setPen(GREY)
-        p.drawText(QRect(MARGIN, y, full, 46), Qt.AlignVCenter | Qt.AlignLeft,
-                   "{}   ·   {}".format(page["crs"], page["date"]))
+        ov = self.el_begin(p, entry, "caption", QRectF(MARGIN, y, full, 46))
+        if ov is not None:
+            self.tfont(p, ov, ov.get("size", 27))
+            p.setPen(self.tcolor(ov, GREY))
+            text = "{}   ·   {}".format(page["crs"], page["date"])
+            self.el_bg(p, ov, p.boundingRect(QRectF(MARGIN, y, full, 46), self.talign(ov, Qt.AlignVCenter | Qt.AlignLeft), text))
+            p.drawText(QRect(MARGIN, y, full, 46), self.talign(ov, Qt.AlignVCenter | Qt.AlignLeft), text)
+            self.el_hit(entry, p.boundingRect(QRectF(MARGIN, y, full, 46), self.talign(ov, Qt.AlignVCenter | Qt.AlignLeft), text))
+            self.el_end(p)
         y += caption_h
         if notes.strip():
-            self.font(p, 30, True)
-            p.setPen(TEAL)
-            p.drawText(QRect(MARGIN, y, 900, 56), Qt.AlignVCenter | Qt.AlignLeft, "OBSERVATIONS")
-            p.setPen(NAVY)
-            self.font(p, notes_size)
-            area = QRect(MARGIN, y + 70, full, 2800 - (y + 70))
-            if p.boundingRect(QRectF(area), text_flags, notes).height() > area.height() + 0.5:
-                self.font(p, 28, True)
-                p.setPen(RED)
-                p.drawText(QRect(MARGIN, 2740, full, 70), Qt.AlignVCenter | Qt.AlignLeft,
-                           "These notes are too long for one page.")
-                entry["overflow"] = True
-            else:
-                p.drawText(QRectF(area), text_flags, notes)
-        self.draw_footer(p, entry["number"], entry["total"])
+            ov = self.el_begin(p, entry, "notes", QRectF(MARGIN, y, full, 2800 - y))
+            if ov is not None:
+                self.font(p, 30, True)
+                p.setPen(TEAL)
+                p.drawText(QRect(MARGIN, y, 900, 56), Qt.AlignVCenter | Qt.AlignLeft, "OBSERVATIONS")
+                p.setPen(self.tcolor(ov, NAVY))
+                self.tfont(p, ov, notes_size)
+                area = QRect(MARGIN, y + 70, full, 2800 - (y + 70))
+                if p.boundingRect(QRectF(area), notes_flags, notes).height() > area.height() + 0.5:
+                    self.font(p, 28, True)
+                    p.setPen(RED)
+                    p.drawText(QRect(MARGIN, 2740, full, 70), Qt.AlignVCenter | Qt.AlignLeft,
+                               "These notes are too long for one page.")
+                    entry["overflow"] = True
+                else:
+                    bound = p.boundingRect(QRectF(area), notes_flags, notes)
+                    self.el_bg(p, ov, QRectF(MARGIN, y, full, 70 + bound.height()))
+                    p.drawText(QRectF(area), notes_flags, notes)
+                    self.el_hit(entry, QRectF(MARGIN, y, full, 70 + bound.height()), notes_size)
+                self.el_end(p)
+        self.draw_footer(p, entry["number"], entry["total"], entry)
 
     # -------------------------------------------------------------- preview
     def render_entry(self, entry, width_px):
@@ -777,14 +885,87 @@ class ReportingWidget(QWidget):
 
     def open_dialog(self):
         if self._dialog is None:
-            self._dialog = ReportPreviewDialog(self, self.window())
+            self._dialog = ReportEditorDialog(self, self.window())
         self._dialog.show()
         self._dialog.raise_()
         self._dialog.activateWindow()
         self._dialog.refresh()
 
+    # ---------------------------------------------------------------- history (undo / redo)
+    def history_snapshot(self):
+        """Everything the editor can change, as a deep copy: cover text, each page's text, edits, annotations."""
+        return copy.deepcopy(dict(
+            cover=dict(title=self.report_title.text(), site=self.report_site.text(),
+                       author=self.report_author.text(), summary=self.report_summary.toPlainText()),
+            cover_state=self.cover_state,
+            pages={d["path"]: dict(text=list(d["text"]), state=self.state_of(d)) for d in self.page_data()}))
+
+    def history_restore(self, snap):
+        snap = copy.deepcopy(snap)
+        self._refreshing = True
+        try:
+            c = snap["cover"]
+            for w, v in ((self.report_title, c["title"]), (self.report_site, c["site"]), (self.report_author, c["author"])):
+                w.setText(v)
+            self.report_summary.setPlainText(c["summary"])
+            self.cover_state = snap["cover_state"]
+            for i in range(self.pages.count()):
+                item = self.pages.item(i)
+                data = item.data(Qt.UserRole)
+                saved = snap["pages"].get(data["path"])
+                if saved is None:
+                    continue
+                data["text"] = list(saved["text"])
+                item.setData(Qt.UserRole, data)
+                item.setText(data["text"][0] or "Untitled")
+                self._page_state[data["path"]] = saved["state"]
+            cur = self.pages.currentItem()
+            if cur is not None:
+                self.load_text(cur)
+        finally:
+            self._refreshing = False
+        self.schedule_preview()
+
     # --------------------------------------------------------------- export
-    def export_current_canvas(self):
+    def export_pdf_dialog(self):
+        """The Export PDF buttons: ask where to save, then tell the user plainly what happened."""
+        try:
+            folder = PathManager.get_activity_dir("reporting")
+            suggested = resolve_report_path(folder)
+        except Exception:
+            folder, suggested = "", "map_report.pdf"
+        path, _ = QFileDialog.getSaveFileName(self.window(), "Save report as PDF", suggested, "PDF (*.pdf)")
+        if not path:
+            return None
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        saved = self.export_current_canvas(path)
+        box = QMessageBox(self.window())
+        if saved:
+            box.setIcon(QMessageBox.Information)
+            box.setWindowTitle("Report saved")
+            box.setText("The PDF report was saved to:\n{}".format(saved))
+            open_btn = box.addButton("Open PDF", QMessageBox.AcceptRole)
+            folder_btn = box.addButton("Show folder", QMessageBox.ActionRole)
+            box.addButton(QMessageBox.Close)
+            box.exec_()
+            try:
+                if box.clickedButton() is open_btn:
+                    os.startfile(saved)
+                elif box.clickedButton() is folder_btn:
+                    os.startfile(os.path.dirname(saved))
+            except Exception:
+                pass
+        else:
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Report not saved")
+            box.setText(self.status.text() or "The report could not be saved.")
+            box.exec_()
+        return saved
+
+    def export_current_canvas(self, path=None):
+        """Write every page to a PDF. ``path`` None: the reporting output folder. Returns the path, or
+        None with the reason in the status line."""
         try:
             if self.pages.count():
                 entries = self.entries()
@@ -793,16 +974,18 @@ class ReportingWidget(QWidget):
                 cover = self.cover_box.isChecked()
                 entries = []
                 if cover:
-                    entries.append(dict(kind="cover", pages=[live], total=2))
+                    entries.append(dict(kind="cover", pages=[live], total=2, state=self.cover_state))
                 entries.append(dict(kind="map", page=live, fig=1, number=len(entries) + 1,
-                                    total=2 if cover else 1))
+                                    total=2 if cover else 1, state=new_state()))
             if self.coordinates.isChecked() and any(e["kind"] == "map" and "ticks" not in e["page"]
                                                     for e in entries):
                 raise ValueError("Check map CRS or disable geographic labels before exporting.")
             meta = self.meta()
-            folder = PathManager.get_activity_dir("reporting")
-            path = resolve_report_path(folder)
-            with tempfile.TemporaryDirectory(dir=folder) as temp:
+            if path is None:
+                path = resolve_report_path(PathManager.get_activity_dir("reporting"))
+            target_dir = os.path.dirname(os.path.abspath(path))
+            os.makedirs(target_dir, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target_dir) as temp:
                 pdf = os.path.join(temp, "report.pdf")
                 writer = QPdfWriter(pdf)
                 writer.setResolution(300)
@@ -827,8 +1010,9 @@ class ReportingWidget(QWidget):
                 finally:
                     p.end()
                     del p, writer
-                os.rename(pdf, path)
+                os.replace(pdf, path)                      # also replaces a file the user chose to overwrite
             self.status.setText("Saved " + path)
             return path
         except Exception as exc:
             self.status.setText(str(exc))
+            return None

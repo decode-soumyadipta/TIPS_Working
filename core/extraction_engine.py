@@ -368,6 +368,51 @@ def _point_mask(a, xo, yo, step, vmin, vmax):
 # Extract Values to Points
 # ─────────────────────────────────────────────────────────────────────────────
 
+#: Most cells held in memory at once when reading a raster for many points (about 256 MB as float64).
+_MAX_WINDOW_CELLS = 32_000_000
+
+
+def _fetch_cells(ds, rows, cols, height, width, is_cancelled=None):
+    """Value of band 1 at integer ``(rows[i], cols[i])``; NaN outside the raster or on NoData.
+
+    Few points are read one by one. Many points are read in bounded strips of rows, so memory stays
+    flat and the raster is read once, whether there are a hundred points or ten million.
+    """
+    out = np.full(rows.shape, np.nan, dtype=np.float64)
+    inside = np.nonzero((rows >= 0) & (rows < height) & (cols >= 0) & (cols < width))[0]
+    if inside.size == 0:
+        return out
+    cmin, cmax = int(cols[inside].min()), int(cols[inside].max())
+    rmin, rmax = int(rows[inside].min()), int(rows[inside].max())
+    area = (cmax - cmin + 1) * (rmax - rmin + 1)
+    if inside.size <= 2000 or inside.size * 4000 < area:             # sparse: tiny reads beat one big one
+        for i in inside:
+            out[i] = rio.read_block(ds, int(cols[i]), int(rows[i]), 1, 1)[0, 0]
+        return out
+    order = inside[np.argsort(rows[inside], kind="stable")]
+    sorted_rows = rows[order]
+    band_h = max(1, _MAX_WINDOW_CELLS // (cmax - cmin + 1))
+    start = 0
+    while start < order.size:
+        if is_cancelled and is_cancelled():
+            raise RuntimeError("Sampling cancelled.")
+        y0 = int(sorted_rows[start])
+        end = int(np.searchsorted(sorted_rows, y0 + band_h, side="left"))
+        sel = order[start:end]
+        y1 = int(sorted_rows[end - 1])
+        win = rio.read_block(ds, cmin, y0, cmax - cmin + 1, y1 - y0 + 1)
+        out[sel] = win[rows[sel] - y0, cols[sel] - cmin]
+        start = end
+    return out
+
+
+def _table_to_lists(table):
+    """(points x rasters) float table -> list of lists with None where there is no value."""
+    obj = table.astype(object)
+    obj[np.isnan(table)] = None
+    return obj.tolist()
+
+
 def sample_rasters(
     points: Sequence[Tuple[float, float]],
     points_crs_wkt: str,
@@ -387,7 +432,8 @@ def sample_rasters(
     """
     pts = np.asarray(points, dtype=np.float64).reshape(-1, 2)
     psrs = _srs(points_crs_wkt)
-    values = [[None] * len(raster_paths) for _ in range(len(pts))]
+    n_pts, n_ras = len(pts), len(raster_paths)
+    table = np.full((n_pts, n_ras), np.nan, dtype=np.float64)       # one vectorised table, filled per raster
 
     for ri_idx, path in enumerate(raster_paths):
         if is_cancelled and is_cancelled():
@@ -398,56 +444,41 @@ def sample_rasters(
             xy = pts
         else:
             tr = osr.CoordinateTransformation(psrs, rsrs)
-            xy = np.asarray([p[:2] for p in tr.TransformPoints(pts.tolist())], dtype=np.float64)
+            xy = np.empty_like(pts)
+            for k in range(0, n_pts, 200000):                         # in chunks: no giant intermediate lists
+                chunk = tr.TransformPoints(pts[k:k + 200000].tolist())
+                xy[k:k + 200000] = np.asarray([q[:2] for q in chunk], dtype=np.float64).reshape(-1, 2)
 
         gt = ri.gt
         det = gt[1] * gt[5] - gt[2] * gt[4]
         dx = xy[:, 0] - gt[0]
         dy = xy[:, 1] - gt[3]
-        col_f = (dx * gt[5] - dy * gt[2]) / det
-        row_f = (dy * gt[1] - dx * gt[4]) / det
+        with np.errstate(invalid="ignore"):
+            col_f = (dx * gt[5] - dy * gt[2]) / det
+            row_f = (dy * gt[1] - dx * gt[4]) / det
+        finite = np.isfinite(col_f) & np.isfinite(row_f)
+        col_f = np.where(finite, col_f, -1e18)
+        row_f = np.where(finite, row_f, -1e18)
 
         ds = gdal.Open(ri.path)
-        band = ds.GetRasterBand(1)
-
-        if method == "bilinear":
-            c0 = np.floor(col_f - 0.5).astype(int)
-            r0 = np.floor(row_f - 0.5).astype(int)
-            need_rows = np.concatenate([r0, r0 + 1])
-            need_cols = np.concatenate([c0, c0 + 1])
-        else:
-            c0 = np.floor(col_f).astype(int)
-            r0 = np.floor(row_f).astype(int)
-            need_rows, need_cols = r0, c0
-
-        inside = (need_rows >= 0) & (need_rows < ri.height) & (need_cols >= 0) & (need_cols < ri.width)
-        if inside.any():
-            ry0, ry1 = int(need_rows[inside].min()), int(need_rows[inside].max())
-            rx0, rx1 = int(need_cols[inside].min()), int(need_cols[inside].max())
-            # Read only the window covering the points.
-            win = rio.read_block(ds,rx0,ry0,rx1-rx0+1,ry1-ry0+1)
-
-            def cell(r, c):
-                if r < 0 or c < 0 or r >= ri.height or c >= ri.width:
-                    return np.nan
-                return win[r - ry0, c - rx0]
-
-            for i in range(len(pts)):
-                if method == "bilinear":
-                    fx = (col_f[i] - 0.5) - c0[i]
-                    fy = (row_f[i] - 0.5) - r0[i]
-                    q = [cell(r0[i], c0[i]), cell(r0[i], c0[i] + 1), cell(r0[i] + 1, c0[i]), cell(r0[i] + 1, c0[i] + 1)]
-                    if any(np.isnan(v) for v in q):
-                        v = np.nan
-                    else:
-                        v = (q[0] * (1 - fx) * (1 - fy) + q[1] * fx * (1 - fy)
-                             + q[2] * (1 - fx) * fy + q[3] * fx * fy)
-                else:
-                    v = cell(r0[i], c0[i])
-                values[i][ri_idx] = None if np.isnan(v) else float(v)
-        ds = None
+        try:
+            if method == "bilinear":
+                c0 = np.floor(col_f - 0.5).astype(np.int64)
+                r0 = np.floor(row_f - 0.5).astype(np.int64)
+                fx, fy = (col_f - 0.5) - c0, (row_f - 0.5) - r0
+                q = [_fetch_cells(ds, r0 + dr, c0 + dc, ri.height, ri.width, is_cancelled)
+                     for dr in (0, 1) for dc in (0, 1)]               # (0,0) (0,1) (1,0) (1,1)
+                out = (q[0] * (1 - fx) * (1 - fy) + q[1] * fx * (1 - fy)
+                       + q[2] * (1 - fx) * fy + q[3] * fx * fy)       # NaN anywhere -> NaN, never blended
+            else:
+                out = _fetch_cells(ds, np.floor(row_f).astype(np.int64), np.floor(col_f).astype(np.int64),
+                                   ri.height, ri.width, is_cancelled)
+        finally:
+            ds = None
+        table[:, ri_idx] = out
         if progress_callback:
-            progress_callback(100.0 * (ri_idx + 1) / len(raster_paths),
-                              "Sampled {}/{} rasters".format(ri_idx + 1, len(raster_paths)))
+            progress_callback(100.0 * (ri_idx + 1) / n_ras, "Sampled {}/{} rasters".format(ri_idx + 1, n_ras))
+
+    values = _table_to_lists(table)
 
     return {"values": values, "rasters": [str(p) for p in raster_paths], "method": method}

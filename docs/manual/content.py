@@ -359,7 +359,7 @@ tool("sr_widget", "Super-Resolution",
      [("Thermal Raster Layer", "The scene to enlarge."),
       ("Scale Multiplier", "**4.0x (High Clarity)**, **2.0x (Fast Preview)**, or **Custom Scale** (then set Height and Width factors between 1 and 16)."),
       ("Run Super-Resolution", "Starts the model. It uses the NVIDIA card when the header shows GPU.")],
-     "A new raster with the chosen number of times more pixels.",
+     "A new raster with the chosen number of times more pixels. Its value range matches the original: the hottest and coldest pixels are kept (the hottest were being pulled down), and the layer opens in the same palette stretched over the full range so extreme values are not clipped.",
      "Treat the result as an enhanced picture for interpretation; for temperature measurements use the original resolution.")
 
 tool("fusion_widget", "EO-Thermal Fusion",
@@ -428,7 +428,7 @@ tool("extract_values_widget", "Extract Values to Points",
       ("Symbology", "**Unique colour per point** (used on the map and in the chart) or **Colour by first value**."),
       ("File and format", "GeoPackage, Shapefile, GeoJSON, KML or CSV."),
       ("Extract values", "Runs it.")],
-     "A point file with one column per raster, and a chart of the values.")
+     "A point file with one column per raster, and a chart of the values. Works with any number of points: a million points are read, sampled and saved in about a minute while QGIS stays responsive; the chart shows the first sites and the table the first 500 rows, and a layer with more than 300 points is coloured by value instead of one colour each.")
 
 # ── Classification ─────────────────────────────────────────────────────────
 tool("classification_widget", "Classify",
@@ -519,16 +519,25 @@ tool("zonal_widget", "Zonal Statistics",
 tool("reporting_widget", "Export Map Report",
      "Builds a formal A4 portrait PDF from what you see on the map: an optional cover page, then one page per captured view. "
      "A live preview at the top shows exactly what will be exported; the three tabs below it hold the settings.",
-     [("Preview (top)", "The page as it will print. Use the arrows to flip through the pages, and **Expand** to open it in a large window."),
-      ("Cover tab: Include a cover page", "Tick it, then fill in the report title, site or area, prepared by, and a summary."),
+     [("Preview (top)", "The page as it will print. Use the arrows to flip through the pages, and **Expand** to open the report editor."),
+      ("Expand: the report editor", "Every page, the cover included, can be edited directly. **Select / move**: click any text, the map, the scale bar, "
+       "the colour scale or the logo to select it, then drag it (arrow keys nudge; Shift for bigger steps). Double-click a title, subtitle, observations, "
+       "summary or cover details to retype them. Delete hides a built-in item (**Show hidden** brings it back). "
+       "The format bar changes the selected item: font, size in points, **B**old, *I*talic, <u>U</u>nderline, left/centre/right, text colour, and **Size %** for the map, "
+       "scale bar, logo and colour scale. **Text box, Point, Line, Polygon, Rectangle, Ellipse** draw on top of the page: drag for a text box, rectangle, ellipse or "
+       "straight line; click corners for a polygon or multi-point line (double-click, Enter or right-click finishes; Backspace removes the last corner; hold Shift for straight "
+       "angles). Selected shapes show handles: drag a corner to resize, a vertex to reshape. Line, fill, fill opacity, width, arrow and point size are in the bar too. "
+       "**Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, including moved items and retyped text; **Duplicate** (Ctrl+D) copies a shape. "
+       "Edits stay with their page, survive **Update map**, and are printed exactly as shown."),
+      ("Cover tab: Include a cover page", "Tick it, then fill in the report title, site or area, prepared by, and the **executive summary**."),
       ("Pages tab: Add view", "Captures the current map view as a new page. Frame the map first, then press it."),
       ("Pages tab: Update map / Remove", "Re-capture the selected page from the current view (do this after moving a drawing), or delete the page."),
       ("Pages tab: figure title, subtitle, observations", "The caption and notes printed under each map."),
       ("Export tab: Choose logo / Clear logo", "Place your organisation's logo on the report."),
       ("Export tab: Coordinates, north arrow and scale bar", "Draws latitude/longitude labels on the map edges, a north arrow and a scale bar."),
       ("Export tab: Colour scale", "Adds a colour bar for the displayed raster."),
-      ("Export tab: Export PDF", "Writes the PDF into the Output folder.")],
-     "A PDF named `map_report.pdf` in the Reporting folder; a second export becomes `map_report_1.pdf`, so nothing is overwritten.")
+      ("Export PDF (Export tab, or in the editor)", "Asks where to save (the Reporting output folder is suggested), writes the PDF, then tells you where it went with **Open PDF** and **Show folder** buttons. If something is wrong it says what.")],
+     "A PDF; the suggested name is `map_report.pdf` in the Reporting folder, and a second export is suggested as `map_report_1.pdf`. Choosing an existing name asks before replacing it.")
 
 # ── Vector & Masks ─────────────────────────────────────────────────────────
 tool("vectorize_widget", "Vectorize Raster",

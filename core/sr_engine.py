@@ -97,6 +97,8 @@ def run_super_resolution(
         "--overlap", str(overlap),
         "--device", _resolve_device(device_choice)
     ]
+    if not restore_range:
+        cmd.append("--no_restore_range")
 
     if progress_callback:
         progress_callback(15, "Launching GPU AnyTSR++ inference in TIPS environment...")

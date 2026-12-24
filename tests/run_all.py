@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 QGIS_SCRIPTS = ["inventory", "inventory_gui", "draw_select", "tool_switching", "presets_naming", "layer_pickers",
                 "tiled_equivalence", "profile_inspect", "draw_escape", "landsat_real", "sensors_real",
-                "toolkit_rows", "combo_popup", "open_product", "gpu_worker_e2e", "dock_fusion", "inventory_udm", "color_ramp_original", "large_raster", "satvu_default"]
+                "toolkit_rows", "combo_popup", "open_product", "gpu_worker_e2e", "dock_fusion", "inventory_udm", "color_ramp_original", "large_raster", "satvu_default", "report_editor", "extract_points_gui"]
 
 
 def env_python():

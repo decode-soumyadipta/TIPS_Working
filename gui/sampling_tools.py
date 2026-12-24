@@ -28,13 +28,13 @@ import io
 import json
 import os
 
-from qgis.PyQt.QtCore import QSizeF, QVariant, Qt
+from qgis.PyQt.QtCore import QEventLoop, QSizeF, QVariant, Qt
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QButtonGroup, QGridLayout, QInputDialog, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
     QHBoxLayout, QHeaderView,
     QLabel, QListWidget, QListWidgetItem, QPushButton, QRadioButton, QTableWidget, QTableWidgetItem,
-    QGroupBox, QLineEdit, QWidget,
+    QGroupBox, QLineEdit, QWidget, QApplication,
 )
 from qgis.core import (
     QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDistanceArea, QgsFeature, QgsField,
@@ -42,7 +42,7 @@ from qgis.core import (
     QgsProject, QgsRasterLayer, QgsSingleSymbolRenderer, QgsVectorFileWriter, QgsVectorLayer,
     QgsArrowSymbolLayer, QgsPalLayerSettings, QgsProperty, QgsSymbolLayer, QgsTextBackgroundSettings,
     QgsTextBufferSettings, QgsTextFormat, QgsUnitTypes, QgsVectorLayerSimpleLabeling,
-    QgsWkbTypes,
+    QgsWkbTypes, QgsApplication, QgsFeatureRequest, QgsVectorFileWriterTask,
 )
 from qgis.gui import QgsColorButton, QgsMapLayerComboBox, QgsRubberBand, QgsVertexMarker
 try:
@@ -1334,6 +1334,8 @@ class ExtractValuesWidget(ToolPage):
         super().__init__(iface, parent)
         self.session = CanvasToolSession(iface)
         self._result_layer = None
+        self._pending = None
+        self._busy = False
 
         self.combo_pts = QgsMapLayerComboBox(self)
         set_layer_filters(self.combo_pts, "PointLayer")
@@ -1423,7 +1425,35 @@ class ExtractValuesWidget(ToolPage):
         if lyr is not None:
             self.combo_pts.setLayer(lyr)
 
+    #: Above this many points a unique colour per point is dropped (a category each would freeze QGIS).
+    UNIQUE_LIMIT = 300
+    #: Rows shown in the table under the chart; the saved file always has every point.
+    TABLE_ROWS = 500
+
+    def _pump(self):
+        """Keep the window responsive during a long loop (never lets the user click Run again)."""
+        QApplication.processEvents(QEventLoop.ExcludeUserInputEvents)
+
+    @staticmethod
+    def _point_of(f):
+        g = f.geometry()
+        if g is None or g.isNull() or g.isEmpty():
+            return None
+        p = g.asPoint() if not g.isMultipart() else g.asMultiPoint()[0]
+        return p.x(), p.y()
+
     def _run(self):
+        if self._busy:
+            return
+        self._busy = True
+        try:
+            if not self._start():
+                self._busy = False
+        except Exception:
+            self._busy = False
+            raise
+
+    def _start(self):
         pts_layer = self.combo_pts.currentLayer()
         if pts_layer is None or pts_layer.featureCount() == 0:
             return self.warn("Choose or draw a point layer.")
@@ -1433,21 +1463,36 @@ class ExtractValuesWidget(ToolPage):
         rasters = [r for r in rasters if r is not None]
         if not rasters:
             return self.warn("Tick at least one raster.")
-        feats = list(pts_layer.getFeatures())
+        # Stream the geometries (no attributes, nothing kept per feature) so a million points is quick
+        # and light; the layer is read again, in the same order, when the result is built.
+        req = QgsFeatureRequest()
+        req.setSubsetOfAttributes([])
         coords = []
-        for f in feats:
-            g = f.geometry()
-            p = g.asPoint() if not g.isMultipart() else g.asMultiPoint()[0]
-            coords.append((p.x(), p.y()))
+        total = pts_layer.featureCount()
+        self.set_status("Reading {} points...".format(total))
+        for n, f in enumerate(pts_layer.getFeatures(req), 1):
+            xy = self._point_of(f)
+            if xy is not None:
+                coords.append(xy)
+            if n % 50000 == 0:
+                self.set_status("Reading points... {:,} of {:,}".format(n, total))
+                self._pump()
+        if not coords:
+            return self.warn("The point layer has no point geometries.")
         out_path = self.out.resolve(PathManager.stem("Values", pts_layer.name()))
 
         def done(res):
-            self._build_output(pts_layer, feats, rasters, res["values"], out_path)
+            try:
+                self._build_output(pts_layer, rasters, res["values"], out_path)
+            except Exception:
+                self._busy = False
+                raise
 
         self.submit("Extract Values to Points", ex.sample_rasters, {
             "points": coords, "points_crs_wkt": pts_layer.crs().toWkt(),
             "raster_paths": [layer_path(r) for r in rasters], "method": self.combo_method.currentData(),
         }, done)
+        return True
 
     def _field_names(self, rasters, shapefile=False):
         """One field per raster, named by acquisition time where known.
@@ -1482,51 +1527,88 @@ class ExtractValuesWidget(ToolPage):
             names.append(n)
         return names
 
-    def _build_output(self, src, feats, rasters, values, out_path):
+    def _build_output(self, src, rasters, values, out_path):
+        """Assemble the result layer in batches (the window stays alive), save it in the background,
+        then style it and fill the chart and table."""
         names = self._field_names(rasters, shapefile=out_path.lower().endswith(".shp"))
         vl = QgsVectorLayer("Point?crs={}".format(src.crs().authid() or "EPSG:4326"), "Values - {}".format(src.name()), "memory")
         pr = vl.dataProvider()
-        fields = [make_field("site", "Int")] + [QgsField(f)
-                                                     for f in src.fields() if f.name().lower() != "site"]
-        fields += [make_field(n, "Double") for n in names]
-        pr.addAttributes(fields)
+        others = [f for f in src.fields() if f.name().lower() != "site"]
+        pr.addAttributes([make_field("site", "Int")] + [QgsField(f) for f in others]
+                         + [make_field(n, "Double") for n in names])
         vl.updateFields()
-        out_feats = []
-        for i, (f, vals) in enumerate(zip(feats, values)):
+        src_idx = [src.fields().indexOf(f.name()) for f in others]
+        total = len(values)
+        batch, done_n, k = [], 0, 0
+        for f in src.getFeatures():
+            if self._point_of(f) is None:
+                continue
+            if k >= total:
+                break
+            attrs = f.attributes()
             nf = QgsFeature(vl.fields())
             nf.setGeometry(f.geometry())
-            nf["site"] = i + 1
-            for fld in src.fields():
-                if fld.name().lower() != "site":
-                    nf[fld.name()] = f[fld.name()]
-            for n, v in zip(names, vals):
-                nf[n] = v
-            out_feats.append(nf)
-        pr.addFeatures(out_feats)
+            nf.setAttributes([k + 1] + [attrs[i] for i in src_idx] + list(values[k]))
+            batch.append(nf)
+            k += 1
+            if len(batch) >= 5000:
+                pr.addFeatures(batch)
+                done_n += len(batch)
+                batch = []
+                self.set_status("Building result... {:,} of {:,}".format(done_n, total))
+                self._pump()
+        if batch:
+            pr.addFeatures(batch)
         vl.updateExtents()
+        self._pending = (vl, names, rasters, values)
 
-        if not out_path.lower().endswith(".csv"):
-            opts = QgsVectorFileWriter.SaveVectorOptions()
-            ext = os.path.splitext(out_path)[1].lower()
-            opts.driverName = {".gpkg": "GPKG", ".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".kml": "KML"}.get(ext, "GPKG")
-            QgsVectorFileWriter.writeAsVectorFormatV2(vl, out_path, QgsProject.instance().transformContext(), opts)
-            saved = QgsVectorLayer(out_path, vl.name(), "ogr")
-            layer = saved if saved.isValid() else vl
-        else:
+        if out_path.lower().endswith(".csv"):
             with io.open(out_path, "w", newline="", encoding="utf-8") as fh:
                 w = csv.writer(fh)
                 w.writerow(["site", "x", "y"] + names)
-                for nf in out_feats:
+                rows = []
+                for nf in vl.getFeatures():
                     p = nf.geometry().asPoint()
-                    w.writerow([nf["site"], repr(p.x()), repr(p.y())] + [nf[n] for n in names])
-            layer = vl
+                    rows.append([nf["site"], repr(p.x()), repr(p.y())] + [nf[n] for n in names])
+                    if len(rows) >= 20000:
+                        w.writerows(rows)
+                        rows = []
+                        self._pump()
+                w.writerows(rows)
+            self._finish_output(vl, out_path)
+            return
+
+        opts = QgsVectorFileWriter.SaveVectorOptions()
+        ext = os.path.splitext(out_path)[1].lower()
+        opts.driverName = {".gpkg": "GPKG", ".shp": "ESRI Shapefile", ".geojson": "GeoJSON", ".kml": "KML"}.get(ext, "GPKG")
+        self.set_status("Saving {:,} points...".format(total))
+        # Written on a background thread: a big file takes seconds and must not freeze QGIS.
+        task = QgsVectorFileWriterTask(vl, out_path, opts)
+        self._writer_task = task
+        task.writeComplete.connect(lambda *_: self._finish_output(vl, out_path, saved=True))
+        task.errorOccurred.connect(lambda code, msg: self._finish_output(vl, out_path, saved=False, error=msg))
+        QgsApplication.taskManager().addTask(task)
+
+    def _finish_output(self, vl, out_path, saved=False, error=""):
+        _vl, names, rasters, values = self._pending
+        self._pending = None
+        self._writer_task = None
+        layer = vl
+        if saved:
+            reopened = QgsVectorLayer(out_path, vl.name(), "ogr")
+            layer = reopened if reopened.isValid() else vl
+        elif error:
+            self.warn("Could not save the file ({}); the result is kept as a temporary layer.".format(error))
         self.loader.add_vector(layer, color="233,176,78,255")
-        if self.combo_color.currentData() == "unique":
+        n_points = len(values)
+        if self.combo_color.currentData() == "unique" and n_points <= self.UNIQUE_LIMIT:
             self.loader.style_points_unique(layer, "site", UNIQUE_COLORS)
+        elif self.combo_color.currentData() == "unique":
+            self.loader.style_points_graduated(layer, names[0], TEMP_STOPS)     # one colour per point would freeze QGIS
         else:
             self.loader.style_points_graduated(layer, names[0], TEMP_STOPS)
 
-        # Chart and table
+        # Chart and table: a bounded number of lines and rows however many points there are.
         self.plot.clear()
         xs = list(range(1, len(rasters) + 1))
         for i, vals in enumerate(values[:len(UNIQUE_COLORS) * 3]):
@@ -1545,16 +1627,23 @@ class ExtractValuesWidget(ToolPage):
             cats.append(label[:18])
         self.plot.set_x_categories(cats)
         self.plot.set_labels("Raster (acquisition UTC)", "Value", "Values per site")
+        shown = min(n_points, self.TABLE_ROWS)
+        self.table.setUpdatesEnabled(False)
         self.table.setColumnCount(1 + len(names))
         self.table.setHorizontalHeaderLabels(["Site"] + names)
-        self.table.setRowCount(len(values))
-        for i, vals in enumerate(values):
+        self.table.setRowCount(shown)
+        for i in range(shown):
+            vals = values[i]
             it = _ro("Site {}".format(i + 1))
             it.setForeground(QColor(*UNIQUE_COLORS[i % len(UNIQUE_COLORS)]))
             self.table.setItem(i, 0, it)
             for j, v in enumerate(vals):
                 self.table.setItem(i, j + 1, _ro("-" if v is None else "{:.4f}".format(v)))
-        self.set_status("{} points x {} rasters sampled. Saved {}.".format(len(values), len(rasters), os.path.basename(out_path)))
+        self.table.setUpdatesEnabled(True)
+        more = " (table and chart show the first {:,})".format(shown) if n_points > shown else ""
+        self.set_status("{:,} points x {} rasters sampled{}. Saved {}.".format(
+            n_points, len(rasters), more, os.path.basename(out_path)))
+        self._busy = False
 
     def set_enabled(self, enabled):
         super().set_enabled(enabled)

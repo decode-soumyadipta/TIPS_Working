@@ -1199,7 +1199,14 @@ class TIPSDockWidget(QgsDockWidget):
         input_layer = params.get("input_layer")
         try:
             if input_layer and input_layer.isValid() and input_layer.renderer():
-                rlayer.setRenderer(input_layer.renderer().clone())
+                try:
+                    from .color_ramp_widget import style_like_with_full_range
+                except ImportError:
+                    from gui.color_ramp_widget import style_like_with_full_range
+                # Same palette as the input, stretched over the full range so the hottest pixels
+                # are not saturated; falls back to a plain copy of the input's style.
+                if not style_like_with_full_range(rlayer, input_layer):
+                    rlayer.setRenderer(input_layer.renderer().clone())
         except Exception as exc:
             self.log_widget.append_log("[Warning] Could not copy input layer's style: {}".format(exc))
 

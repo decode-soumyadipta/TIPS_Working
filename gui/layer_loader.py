@@ -126,10 +126,15 @@ class LayerLoader(object):
 
     def style_points_graduated(self, layer, field, stops):
         """Graduated point colours by value (e.g. temperature)."""
-        vals = [f[field] for f in layer.getFeatures() if f[field] is not None]
-        if not vals:
+        idx = layer.fields().indexOf(field)
+        lo = layer.minimumValue(idx) if idx >= 0 else None       # computed by the data provider: no loop over
+        hi = layer.maximumValue(idx) if idx >= 0 else None       # every feature, however many there are
+        try:
+            lo, hi = float(lo), float(hi)
+        except (TypeError, ValueError):
             return
-        lo, hi = min(vals), max(vals)
+        if lo != lo or hi != hi:
+            return
         n = len(stops)
         ranges = []
         for i in range(n):
