@@ -116,8 +116,8 @@ def build_body():
     parts.append(table(PANEL_PARTS, ("Part", "What it does")))
     section("3.2", "Controls most tools share", "c3-shared")
     parts.append(table(SHARED, ("Control", "Meaning")))
-    section("3.3", "Result names, units and large scenes", "c3-names")
-    parts.append("<p>{}</p><p>{}</p><p>{}</p>".format(e(NAMING), e(LEGEND_NOTE), e(BIG_SCENES)))
+    section("3.3", "Result names, units, large scenes, EO and thermal", "c3-names")
+    parts.append("<p>{}</p><p>{}</p><p>{}</p><p>{}</p>".format(e(NAMING), e(LEGEND_NOTE), e(BIG_SCENES), e(EO_THERMAL)))
 
     # 4 Inventory
     chapter("4", "Inventory", "c4")

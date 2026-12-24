@@ -164,7 +164,20 @@ LEGEND_NOTE = (
 
 BIG_SCENES = (
     "Before reading a large raster, TIPS estimates how much memory the tool needs. Scenes that fit are processed in memory; "
-    "larger ones are processed in tiles by the tools that support it; tools that cannot tile stop with a message that says so."
+    "larger ones are processed in tiles by the tools that support it; tools that cannot tile stop with a message that says so. "
+    "Large images (over 8 million pixels per band, such as a high-resolution RGB base map) never freeze QGIS: their statistics are "
+    "sampled from a spread of small windows instead of reading every pixel, are marked with a leading ~, and Raster Info & Statistics "
+    "fills its table in band by band in the background. Exact figures are still used for ordinary images, and Display & Enhancement "
+    "can be switched to Exact when a range must be reproducible."
+)
+
+EO_THERMAL = (
+    "TIPS tells the two kinds of image apart everywhere, so an optical reference is never mistaken for a thermal scene. "
+    "A raster with two or more bands is an **EO** image (RGB or multispectral); a single band holding temperatures is **Thermal**. "
+    "Every layer picker shows a small chip on the right of each entry: teal **EO · 3 bands**, orange **Thermal**; a single band that is "
+    "neither (a DN band, a mask, a class map) has no chip. Layers loaded by TIPS, from the Inventory or as a tool result, are put in "
+    "their own groups in the Layers panel: **TIPS · EO reference (multiband)** and **TIPS · Thermal**. Thermal tools list a multiband "
+    "image faded out with the reason, and EO fields fade out temperature rasters."
 )
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -234,7 +247,7 @@ tool("reproject_widget", "Convert to Decimal Degrees",
      "If Windows says the file is in use, remove that layer from the QGIS project and run it again. Windows will not replace an open file.")
 
 tool("statistics_widget", "Raster Info & Statistics",
-     "A table of what each raster contains: size, coordinate system, cell size and value statistics.",
+     "A table of what each raster contains: size, coordinate system, cell size and value statistics. The table appears at once and the statistics fill in band by band in the background, so even a very large multiband image does not slow QGIS; sampled figures carry a leading ~.",
      [("Scope", "**Selected layer** (the one in the box below) or **All raster layers** in the project."),
       ("Refresh", "Recalculates the table."),
       ("Copy", "Copies the table to the clipboard as tab-separated text, ready to paste into Excel."),
