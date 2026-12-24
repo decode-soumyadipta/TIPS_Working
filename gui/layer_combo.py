@@ -9,8 +9,8 @@
 Nothing is decided from a file name. Anything that is not clearly the wrong kind stays
 selectable, so a useful layer is never refused.
 """
-from qgis.PyQt.QtCore import Qt, QTimer
-from qgis.PyQt.QtGui import QCursor
+from qgis.PyQt.QtCore import Qt, QTimer, QRect
+from qgis.PyQt.QtGui import QColor, QCursor, QFontMetrics
 from qgis.PyQt.QtWidgets import QStyle, QStyledItemDelegate, QToolTip
 from qgis.core import Qgis, QgsProject, QgsRasterLayer, QgsRasterBandStats
 from qgis.gui import QgsMapLayerComboBox
@@ -50,6 +50,75 @@ def looks_thermal(layer):
         return False
 
 
+# ── What kind of raster is this? Used to tag every picker and to group layers in the Layers panel ──
+EO, THERMAL, OTHER = "eo", "thermal", "other"
+#: kind -> (chip colour, group name in the Layers panel)
+KIND_STYLE = {EO: ("#2FB5A5", "TIPS · EO reference (multiband)"),
+              THERMAL: ("#E9893C", "TIPS · Thermal")}
+_kind_cache = {}
+
+
+def layer_kind(layer):
+    """"eo" for a multiband image (RGB / optical reference), "thermal" for a single temperature band,
+    else "other". Cheap: a multiband layer needs no pixel reads; a single band reads a small sample."""
+    if layer is None or not isinstance(layer, QgsRasterLayer) or not layer.isValid():
+        return OTHER
+    key = layer.id()
+    if key not in _kind_cache:
+        if layer.bandCount() >= 2:
+            _kind_cache[key] = EO
+        else:
+            _kind_cache[key] = THERMAL if looks_thermal(layer) else OTHER
+    return _kind_cache[key]
+
+
+def kind_label(layer):
+    """Short text for the chip: "EO · 3 bands", "Thermal", or "" for anything else."""
+    k = layer_kind(layer)
+    if k == EO:
+        return "EO · {} bands".format(layer.bandCount())
+    return "Thermal" if k == THERMAL else ""
+
+
+def _paint_kind_chip(painter, option, layer):
+    text = kind_label(layer)
+    if not text:
+        return
+    colour = QColor(KIND_STYLE[layer_kind(layer)][0])
+    fm = QFontMetrics(option.font)
+    w, h = fm.horizontalAdvance(text) + 12 if hasattr(fm, "horizontalAdvance") else fm.width(text) + 12, fm.height() + 2
+    r = QRect(option.rect.right() - w - 6, option.rect.center().y() - h // 2, w, h)
+    painter.save()
+    painter.setRenderHint(painter.Antialiasing, True)
+    fill = QColor(colour)
+    fill.setAlpha(60)
+    painter.setBrush(fill)
+    painter.setPen(colour)
+    painter.drawRoundedRect(r, 4, 4)
+    painter.drawText(r, Qt.AlignCenter, text)
+    painter.restore()
+
+
+class _KindDelegate(QStyledItemDelegate):
+    """Drop-down rows of a plain raster picker, with the EO / Thermal chip on the right."""
+    def __init__(self, combo):
+        super().__init__(combo)
+        self.combo = combo
+
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        try:
+            _paint_kind_chip(painter, option, self.combo.layer(index.row()))
+        except Exception:
+            pass
+
+
+def tag_raster_combo(combo):
+    """Shows the EO / Thermal chip in a plain QgsMapLayerComboBox, so layers are told apart everywhere."""
+    combo.view().setItemDelegate(_KindDelegate(combo))
+    return combo
+
+
 class _FadeDelegate(QStyledItemDelegate):
     def __init__(self, combo):
         super().__init__(combo)
@@ -65,6 +134,10 @@ class _FadeDelegate(QStyledItemDelegate):
             painter.setOpacity(0.45)
         super().paint(painter, option, index)
         painter.setOpacity(1.0)
+        try:
+            _paint_kind_chip(painter, option, self.combo.layer_at(index.row()))
+        except Exception:
+            pass
 
     def helpEvent(self, event, view, option, index):
         r = self._reason(index)

@@ -1,5 +1,6 @@
 """Download small Landsat 8/9 Collection 2 Level-2 crops (open data, Microsoft Planetary Computer, no login).
 Run with the project env:  vendor/env/bin/python tests/fetch_landsat.py
+(Windows: vendor\\env\\python.exe tests\\fetch_landsat.py; a bare conda python aborts on its first NumPy call.)
 """
 import json, urllib.request, numpy as np, rasterio, os
 from rasterio.windows import from_bounds

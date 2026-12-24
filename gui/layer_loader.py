@@ -12,9 +12,11 @@ with the input palette fitted to the actual output extrema.
 from __future__ import annotations
 try:
     from .ranges import stats_for, fit_legend
+    from .layer_combo import layer_kind, KIND_STYLE
     from ..core.units import ensure_label
 except ImportError:
     from gui.ranges import stats_for, fit_legend
+    from gui.layer_combo import layer_kind, KIND_STYLE
     from core.units import ensure_label
 
 
@@ -141,6 +143,20 @@ class LayerLoader(object):
 
     # ── Common ──────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _group_for(layer):
+        """Layers-panel group for an EO (multiband) or thermal raster, created on first use, so the
+        two kinds are never mixed up. Anything else stays where QGIS puts it."""
+        try:
+            kind = layer_kind(layer)
+            if kind not in KIND_STYLE:
+                return None
+            name = KIND_STYLE[kind][1]
+            root = QgsProject.instance().layerTreeRoot()
+            return root.findGroup(name) or root.insertGroup(0, name)
+        except Exception:
+            return None
+
     def _add(self, layer, replace, zoom):
         project = QgsProject.instance()
         if replace:
@@ -148,7 +164,12 @@ class LayerLoader(object):
                 if old.id() != layer.id():
                     project.removeMapLayer(old.id())
         if project.mapLayer(layer.id()) is None:
-            project.addMapLayer(layer)
+            group = self._group_for(layer)
+            if group is None:
+                project.addMapLayer(layer)
+            else:
+                project.addMapLayer(layer, False)
+                group.insertLayer(0, layer)
         if self.iface is not None:
             try:
                 self.iface.setActiveLayer(layer)

@@ -1,6 +1,6 @@
 """Download small open-data crops from other sensors (Planetary Computer, no login):
 MODIS Aqua LST (1 km thermal, Kelvin) and Sentinel-2 L2A visible/NIR (10 m, EO).
-Run:  vendor/env/bin/python tests/fetch_sensors.py
+Run:  vendor/env/bin/python tests/fetch_sensors.py   (Windows: vendor\\env\\python.exe)
 """
 import json, os, urllib.parse, urllib.request
 import numpy as np, rasterio

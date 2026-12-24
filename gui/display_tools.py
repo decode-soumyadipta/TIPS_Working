@@ -57,6 +57,11 @@ GRAYSCALE_MODES = [
 ]
 
 
+try:
+    from .layer_combo import tag_raster_combo
+except ImportError:
+    from gui.layer_combo import tag_raster_combo
+
 class _SliderRow(QWidget):
     """A slider with a live numeric readout and a double-click reset."""
 
@@ -110,6 +115,7 @@ class LayerDisplayWidget(ToolPage):
         self._loading = False
 
         self.combo_layer = QgsMapLayerComboBox(self)
+        tag_raster_combo(self.combo_layer)
         set_layer_filters(self.combo_layer, "RasterLayer", "VectorLayer")
         self.combo_layer.layerChanged.connect(self._on_layer_changed)
         self.add_row("Layer", self.combo_layer)
@@ -431,9 +437,10 @@ class LayerDisplayWidget(ToolPage):
         layer = self._layer()
         method = method or self.combo_stretch.currentData()
         if method=="minmax" and self.combo_extent.currentData()=="whole":
-            st = stats_for(layer,self._band())
+            st = stats_for(layer,self._band(),exact=self.combo_accuracy.currentData()=="exact")
             stats = dict(min=st.minimumValue,max=st.maximumValue,mean=st.mean,std=st.stdDev)
-            return dict(min=stats["min"],max=stats["max"],source="full band",stats=stats,estimated=False)
+            return dict(min=stats["min"],max=stats["max"],source="sampled band" if st.approximate else "full band",
+                        stats=stats,estimated=bool(st.approximate))
         return de.band_range(
             layer, self._band(), method,
             extent=self._extent_for_stats(layer),

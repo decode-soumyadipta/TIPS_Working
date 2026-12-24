@@ -339,7 +339,11 @@ class ThermalPage(ToolPage):
                 options.update(strength=self.strength.value())
                 if key=="clahe":
                     st = stats_for(layer)
-                    options.update(range=[float(st.minimumValue),float(st.maximumValue)])
+                    lo, hi = float(st.minimumValue), float(st.maximumValue)
+                    if st.approximate:            # a sampled range can miss the extremes: widen it a little
+                        pad = 0.05*(hi-lo)
+                        lo, hi = lo-pad, hi+pad
+                    options.update(range=[lo,hi])
             self.submit(self.TITLE, process, {"options":options},self.done)
         except Exception as exc:
             self.warn(str(exc))

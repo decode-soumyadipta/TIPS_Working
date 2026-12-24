@@ -307,11 +307,11 @@ class ColorRampWidget(CollapsibleCard):
 
     def _update_data_note(self, layer):
         try:
-            st = layer.dataProvider().bandStatistics(1)
+            st = stats_for(layer, 1)          # sampled for a large image: never a full read on the GUI thread
             self.lbl_data_note.setText(
                 "Display only. Pixel values are never changed: every tool and picker reads the original "
-                "file values (data range {:.2f} to {:.2f}). The legend shows the colour-stretch range.".format(
-                    st.minimumValue, st.maximumValue))
+                "file values (data range {}{:.2f} to {:.2f}). The legend shows the colour-stretch range.".format(
+                    "about " if st.approximate else "", st.minimumValue, st.maximumValue))
         except Exception:
             self.lbl_data_note.setText("Display only. Pixel values are never changed.")
 
