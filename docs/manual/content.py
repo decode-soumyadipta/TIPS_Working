@@ -175,8 +175,7 @@ EO_THERMAL = (
     "TIPS tells the two kinds of image apart everywhere, so an optical reference is never mistaken for a thermal scene. "
     "A raster with two or more bands is an **EO** image (RGB or multispectral); a single band holding temperatures is **Thermal**. "
     "Every layer picker shows a small chip on the right of each entry: teal **EO · 3 bands**, orange **Thermal**; a single band that is "
-    "neither (a DN band, a mask, a class map) has no chip. Layers loaded by TIPS, from the Inventory or as a tool result, are put in "
-    "their own groups in the Layers panel: **TIPS · EO reference (multiband)** and **TIPS · Thermal**. Thermal tools list a multiband "
+    "neither (a DN band, a mask, a class map) has no chip. Layers keep their place in the Layers panel (no groups are made). Thermal tools list a multiband "
     "image faded out with the reason, and EO fields fade out temperature rasters."
 )
 

@@ -144,20 +144,6 @@ class LayerLoader(object):
     # ── Common ──────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _group_for(layer):
-        """Layers-panel group for an EO (multiband) or thermal raster, created on first use, so the
-        two kinds are never mixed up. Anything else stays where QGIS puts it."""
-        try:
-            kind = layer_kind(layer)
-            if kind not in KIND_STYLE:
-                return None
-            name = KIND_STYLE[kind][1]
-            root = QgsProject.instance().layerTreeRoot()
-            return root.findGroup(name) or root.insertGroup(0, name)
-        except Exception:
-            return None
-
-    @staticmethod
     def _default_style(layer):
         """A thermal image is shown in the SatVu default colour scheme the moment it is loaded."""
         try:
@@ -178,12 +164,7 @@ class LayerLoader(object):
                     project.removeMapLayer(old.id())
         if project.mapLayer(layer.id()) is None:
             self._default_style(layer)
-            group = self._group_for(layer)
-            if group is None:
-                project.addMapLayer(layer)
-            else:
-                project.addMapLayer(layer, False)
-                group.insertLayer(0, layer)
+            project.addMapLayer(layer)
         if self.iface is not None:
             try:
                 self.iface.setActiveLayer(layer)
