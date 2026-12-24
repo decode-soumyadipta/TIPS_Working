@@ -181,22 +181,22 @@ def _pick_preview(folder: str, stem: str) -> Optional[str]:
 
 
 #: Thumbnail files carry this suffix; older (grey) ones lack it and are rebuilt on load.
-THUMB_SUFFIX = "_r.png"
-_VIBGYOR = [(0.00, (75, 0, 130)), (0.17, (0, 0, 255)), (0.33, (0, 160, 255)), (0.50, (0, 200, 60)),
-            (0.67, (255, 235, 0)), (0.83, (255, 130, 0)), (1.00, (220, 0, 0))]
-
-
+THUMB_SUFFIX = "_s.png"      # SatVu colour scheme (older "_r.png" rainbow thumbnails are rebuilt)
 def _rainbow(t):
-    """Maps values in 0..1 to a violet -> blue -> green -> yellow -> orange -> red ramp (uint8 RGB)."""
+    """Maps values in 0..1 to the SatVu default colour scheme (uint8 RGB)."""
     import numpy as np
-    xs = [a for a, _ in _VIBGYOR]
-    return np.stack([np.interp(t, xs, [c[i] for _, c in _VIBGYOR]) for i in range(3)], axis=-1).astype("uint8")
+    try:
+        from .satvu_style import STOPS
+    except (ImportError, ValueError):
+        from core.satvu_style import STOPS
+    xs = [a for a, _ in STOPS]
+    return np.stack([np.interp(t, xs, [c[i] for _, c in STOPS]) for i in range(3)], axis=-1).astype("uint8")
 
 
 def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
     """Writes an 8-bit preview of a raster. Returns False if it cannot.
 
-    Single-band rasters (thermal) are shown in a rainbow ramp so differences are
+    Single-band rasters (thermal) are shown in a the SatVu colour scheme so differences are
     easy to see in the list. This is only the picture in the list: the raster
     itself is always loaded with its original values and styling.
     """
@@ -244,6 +244,47 @@ def _make_thumbnail(path: str, out_png: str, size: int = 256) -> bool:
     except Exception as exc:
         logger.warning("Thumbnail failed for %s: %s", path, exc)
         return False
+
+
+def classify_file(path: str) -> str:
+    """"eo" (multiband optical image, used as a base layer), "thermal" (single temperature band) or "other".
+
+    Decided from the file itself: the band count, and for a single band its data type, band label and
+    value range (a small decimated read). The file name is never used.
+    """
+    try:
+        from osgeo import gdal
+        import numpy as np
+        ds = gdal.Open(path)
+        if ds is None:
+            return "other"
+        try:
+            if ds.RasterCount >= 2:
+                return "eo"
+            band = ds.GetRasterBand(1)
+            label = ((band.GetDescription() or "") + " " + str((band.GetMetadata() or {}).get("STATISTICS_UNITS", ""))
+                     + " " + str(band.GetUnitType() or "")).lower()
+            if "temperature" in label or label.strip() in ("k", "kelvin", "celsius"):
+                return "thermal"
+            if band.DataType not in (gdal.GDT_Float32, gdal.GDT_Float64):
+                return "other"
+            w, h = ds.RasterXSize, ds.RasterYSize
+            f = max(1.0, max(w, h) / 256.0)
+            a = band.ReadAsArray(0, 0, w, h, buf_xsize=max(1, int(w / f)), buf_ysize=max(1, int(h / f))).astype("float64")
+            nd = band.GetNoDataValue()
+            ok = np.isfinite(a)
+            if nd is not None and np.isfinite(nd):
+                ok &= (a != nd)
+            if not ok.any():
+                return "other"
+            lo, hi = float(a[ok].min()), float(a[ok].max())
+            if (150.0 <= lo and hi <= 450.0) or (-120.0 <= lo and hi <= 150.0 and hi - lo > 1.0):
+                return "thermal"
+            return "other"
+        finally:
+            ds = None
+    except Exception:
+        return "other"
 
 
 def _acquisition(path: str) -> Dict[str, Any]:
@@ -313,6 +354,7 @@ def describe_scene(path: str, thumb_dir: str) -> Dict[str, Any]:
         "added": dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
     }
     rec.update(fp)
+    rec["kind"] = classify_file(path)
     acq = _acquisition(path)
     rec["metadata_path"] = acq.pop("metadata_path", None)
     rec["has_metadata"] = bool(acq.pop("found", False))
@@ -364,7 +406,22 @@ class Inventory:
             self.records = {}
             return
         self._migrate_masks()
+        self._migrate_kinds()
         self._refresh_thumbnails()
+
+    def _migrate_kinds(self) -> None:
+        """Index files made before images were classified: read each file once and record its kind."""
+        changed = False
+        for rec in self.records.values():
+            if "kind" in rec or not os.path.exists(rec.get("path", "")):
+                continue
+            rec["kind"] = classify_file(rec["path"])
+            changed = True
+        if changed:
+            try:
+                self.save()
+            except OSError:
+                pass
 
     def _migrate_masks(self) -> None:
         """Index files made before masks were handled: drop mask files that were listed as scenes
@@ -528,7 +585,7 @@ class Inventory:
                date_from: Optional[dt.date] = None, date_to: Optional[dt.date] = None,
                time_from: Optional[dt.time] = None, time_to: Optional[dt.time] = None,
                day_night: Optional[str] = None, text: str = "",
-               time_basis: str = "local") -> List[Tuple[Dict[str, Any], Optional[float]]]:
+               time_basis: str = "local", kind: Optional[str] = None) -> List[Tuple[Dict[str, Any], Optional[float]]]:
         """Scenes that satisfy every filter given, as ``(record, distance_km)``.
 
         ``distance_km`` is None when no location was given. Results are ordered
@@ -544,11 +601,14 @@ class Inventory:
                 distance = distance_to_footprint_km(lat, lon, rec["corners"])
                 if distance > radius:
                     continue
-            if day_night and rec.get("day_night", "Unknown").lower() != day_night.lower():
+            is_eo = rec.get("kind") == "eo"
+            if kind and rec.get("kind", "other") != kind:
+                continue
+            if day_night and not is_eo and rec.get("day_night", "Unknown").lower() != day_night.lower():
                 continue
             if needle and needle not in (rec["name"] + " " + str(rec.get("platform", ""))).lower():
                 continue
-            if date_from or date_to or time_from or time_to:
+            if (date_from or date_to or time_from or time_to) and not is_eo:   # EO base layers carry no capture time
                 when = self._when(rec, time_basis)
                 if when is None:
                     continue

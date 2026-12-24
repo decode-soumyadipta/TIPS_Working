@@ -53,7 +53,7 @@ class TimeSeriesWidget(CollapsibleCard):
 
     def __init__(self, iface, parent=None):
         super().__init__(
-            title="Time Series & Timelapse",
+            title="Time Series Viewer",
             parent=parent,
             initially_expanded=False
         )

@@ -77,7 +77,13 @@ except (ImportError, ValueError):
     from gui.qgis_compat import set_layer_filters
 
 
+try:
+    from ..core import satvu_style as satvu
+except (ImportError, ValueError):
+    from core import satvu_style as satvu
+
 COLOR_RAMP_DEFINITIONS = {
+    satvu.KEY: [(pos, QColor(*rgb)) for pos, rgb in satvu.STOPS],
     "vibgyor": [
         (0.00, QColor(148, 0, 211)),   # Violet
         (0.16, QColor(75, 0, 130)),    # Indigo
@@ -139,6 +145,108 @@ ORIGINAL_KEY = "original"
 ORIGINAL_PROP = "tips/original_symbology"
 
 
+def build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert, fallback_opacity=1.0):
+    """A QgsSingleBandPseudoColorRenderer for ``palette_key`` stretched to ``min_val``..``max_val``,
+    with a persistent QgsGradientColorRamp so the QGIS symbology dialog shows the same ramp."""
+    stops = COLOR_RAMP_DEFINITIONS.get(palette_key, COLOR_RAMP_DEFINITIONS["turbo"])
+    if max_val <= min_val:
+        max_val = min_val
+
+    val_range = max_val - min_val
+
+    # Sort stops by normalized position
+    sorted_stops = sorted(stops, key=lambda x: x[0])
+    if invert:
+        sorted_stops = [(1.0 - pos, col) for pos, col in reversed(sorted_stops)]
+
+    # Build QgsGradientColorRamp for persistent QGIS symbology & transparency support
+    color1 = sorted_stops[0][1]
+    color2 = sorted_stops[-1][1]
+    intermediate_stops = []
+    for pos, col in sorted_stops[1:-1]:
+        intermediate_stops.append(QgsGradientStop(pos, col))
+
+    gradient_ramp = QgsGradientColorRamp(color1, color2, False, intermediate_stops)
+
+    items = []
+    for frac, color in sorted_stops:
+        item_val = min_val + frac * val_range
+        lbl = f"{item_val:.9g}"
+        items.append(QgsColorRampShader.ColorRampItem(item_val, color, lbl))
+
+    items.sort(key=lambda x: x.value)
+
+    shader_fn = QgsColorRampShader(min_val, max_val)
+    shader_fn.setColorRampType(QgsColorRampShader.Interpolated)
+    shader_fn.setClassificationMode(QgsColorRampShader.Continuous)
+    shader_fn.setColorRampItemList(items if val_range else items[:1])
+    shader_fn.setSourceColorRamp(gradient_ramp)
+
+    raster_shader = QgsRasterShader()
+    raster_shader.setRasterShaderFunction(shader_fn)
+
+    renderer = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), band, raster_shader)
+    renderer.setClassificationMin(min_val)
+    renderer.setClassificationMax(max_val)
+
+    # Preserve existing opacity
+    if layer.renderer() is not None:
+        renderer.setOpacity(layer.renderer().opacity())
+    else:
+        renderer.setOpacity(fallback_opacity)
+
+    return renderer
+
+
+def percentile_range(layer, band=1):
+    """2 % - 98 % cumulative-cut range of a band (the SatVu default stretch), or None."""
+    try:
+        cut = layer.dataProvider().cumulativeCut(band, satvu.CUT_LOW, satvu.CUT_HIGH, layer.extent(), 250000)
+        if isinstance(cut, (list, tuple)) and len(cut) == 2 and cut[1] > cut[0]:
+            return float(cut[0]), float(cut[1])
+    except Exception:
+        pass
+    return None
+
+
+def apply_default_style(layer):
+    """Colour a freshly loaded thermal layer in the SatVu default scheme and remember how it looked
+    before (so "Original (as loaded)" still works). Leaves a layer alone that already has a ramp.
+    Returns True when the style was applied."""
+    try:
+        if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.bandCount() != 1:
+            return False
+        if layer.renderer() is not None and layer.renderer().type() not in ("singlebandgray", "multibandcolor"):
+            return False                # already has a ramp or classes of its own: never override
+        rng = percentile_range(layer, 1)
+        if rng is None:
+            st = stats_for(layer, 1)
+            rng = (float(st.minimumValue), float(st.maximumValue))
+        if not all(math.isfinite(v) for v in rng):
+            return False
+        renderer = build_pseudo_renderer(layer, 1, satvu.KEY, rng[0], rng[1], False,
+                                         fallback_opacity=1.0)
+        layer.setCustomProperty(ORIGINAL_PROP, ColorRampWidget._symbology_xml(layer))
+        layer.setRenderer(renderer)
+        set_ramp_properties(layer, satvu.KEY, satvu.STRETCH, False)
+        layer.triggerRepaint()
+        return True
+    except Exception:
+        return False
+
+
+#: What the Colour Ramp page last applied to a layer (palette, stretch, invert), saved with the project,
+#: so the page can show the layer's current settings when it is selected.
+RAMP_PROPS = ("tips/ramp_palette", "tips/ramp_stretch", "tips/ramp_invert")
+
+
+def set_ramp_properties(layer, palette, stretch, invert):
+    layer.setCustomProperty(RAMP_PROPS[0], palette)
+    layer.setCustomProperty(RAMP_PROPS[1], stretch)
+    layer.setCustomProperty(RAMP_PROPS[2], "1" if invert else "0")
+
+
+
 class ColorRampWidget(CollapsibleCard):
     """
     Collapsible Card UI for applying and exporting accurate thermal color ramps.
@@ -176,6 +284,7 @@ class ColorRampWidget(CollapsibleCard):
         lbl_palette = QLabel("Thermal Palette:", self)
         lbl_palette.setStyleSheet("font-size: 13px; font-weight: normal; color: #FFFFFF; background: transparent;")
         self.combo_palette = QComboBox(self)
+        self.combo_palette.addItem(satvu.LABEL, satvu.KEY)
         self.combo_palette.addItem("VIBGYOR Rainbow", "vibgyor")
         self.combo_palette.addItem("Ironbow", "ironbow")
         self.combo_palette.addItem("Inferno", "inferno")
@@ -196,7 +305,7 @@ class ColorRampWidget(CollapsibleCard):
         self.combo_stretch.addItem("Full Range (Min–Max)", "minmax")
         self.combo_stretch.addItem("Standard Dev (2σ)", "stddev")
         self.combo_stretch.addItem("Custom Range", "custom")
-        self.combo_stretch.setCurrentIndex(1)
+        self.combo_stretch.setCurrentIndex(0)          # Auto Stretch (2%-98%), like the SatVu default
         self.combo_stretch.currentIndexChanged.connect(self._on_stretch_changed)
         self.combo_stretch.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         grid.addWidget(lbl_stretch, 1, 0)
@@ -319,12 +428,31 @@ class ColorRampWidget(CollapsibleCard):
         if layer and isinstance(layer, QgsRasterLayer) and layer.isValid():
             self._update_data_note(layer)
         self._refresh_bands()
+        self._reflect_layer_settings(layer)
         if layer and isinstance(layer, QgsRasterLayer) and layer.isValid() and layer.renderer():
             curr_op = int(round(layer.renderer().opacity() * 100.0))
             self.slider_opacity.blockSignals(True)
             self.slider_opacity.setValue(curr_op)
             self.lbl_opacity_val.setText(f"{curr_op}%")
             self.slider_opacity.blockSignals(False)
+
+    def _reflect_layer_settings(self, layer) -> None:
+        """Show the palette, stretch and invert setting the layer currently has (SatVu default when it
+        was loaded by TIPS, or whatever was last applied), so the page never contradicts the map."""
+        try:
+            if not isinstance(layer, QgsRasterLayer):
+                return
+            palette = layer.customProperty(RAMP_PROPS[0])
+            if not palette:
+                return
+            for combo, value in ((self.combo_palette, palette),
+                                 (self.combo_stretch, layer.customProperty(RAMP_PROPS[1]))):
+                i = combo.findData(value)
+                if i >= 0:
+                    combo.setCurrentIndex(i)
+            self.chk_invert.setChecked(layer.customProperty(RAMP_PROPS[2]) == "1")
+        except Exception:
+            pass
 
     def _on_opacity_changed(self, val: int):
         self.lbl_opacity_val.setText(f"{val}%")
@@ -413,64 +541,10 @@ class ColorRampWidget(CollapsibleCard):
 
         return min_val, max_val
 
-    def _build_pseudo_renderer(
-        self,
-        layer: QgsRasterLayer,
-        band: int,
-        palette_key: str,
-        min_val: float,
-        max_val: float,
-        invert: bool
-    ) -> QgsSingleBandPseudoColorRenderer:
+    def _build_pseudo_renderer(self, layer, band, palette_key, min_val, max_val, invert):
         """Constructs a calibrated QgsSingleBandPseudoColorRenderer with persistent QgsGradientColorRamp."""
-        stops = COLOR_RAMP_DEFINITIONS.get(palette_key, COLOR_RAMP_DEFINITIONS["turbo"])
-        if max_val <= min_val:
-            max_val = min_val
-
-        val_range = max_val - min_val
-
-        # Sort stops by normalized position
-        sorted_stops = sorted(stops, key=lambda x: x[0])
-        if invert:
-            sorted_stops = [(1.0 - pos, col) for pos, col in reversed(sorted_stops)]
-
-        # Build QgsGradientColorRamp for persistent QGIS symbology & transparency support
-        color1 = sorted_stops[0][1]
-        color2 = sorted_stops[-1][1]
-        intermediate_stops = []
-        for pos, col in sorted_stops[1:-1]:
-            intermediate_stops.append(QgsGradientStop(pos, col))
-
-        gradient_ramp = QgsGradientColorRamp(color1, color2, False, intermediate_stops)
-
-        items = []
-        for frac, color in sorted_stops:
-            item_val = min_val + frac * val_range
-            lbl = f"{item_val:.9g}"
-            items.append(QgsColorRampShader.ColorRampItem(item_val, color, lbl))
-
-        items.sort(key=lambda x: x.value)
-
-        shader_fn = QgsColorRampShader(min_val, max_val)
-        shader_fn.setColorRampType(QgsColorRampShader.Interpolated)
-        shader_fn.setClassificationMode(QgsColorRampShader.Continuous)
-        shader_fn.setColorRampItemList(items if val_range else items[:1])
-        shader_fn.setSourceColorRamp(gradient_ramp)
-
-        raster_shader = QgsRasterShader()
-        raster_shader.setRasterShaderFunction(shader_fn)
-
-        renderer = QgsSingleBandPseudoColorRenderer(layer.dataProvider(), band, raster_shader)
-        renderer.setClassificationMin(min_val)
-        renderer.setClassificationMax(max_val)
-
-        # Preserve existing opacity
-        if layer.renderer() is not None:
-            renderer.setOpacity(layer.renderer().opacity())
-        else:
-            renderer.setOpacity(float(self.slider_opacity.value()) / 100.0)
-
-        return renderer
+        return build_pseudo_renderer(layer, band, palette_key, min_val, max_val, invert,
+                                     fallback_opacity=float(self.slider_opacity.value()) / 100.0)
 
     # ── Action Handlers ────────────────────────────────────────────────────
 
@@ -500,6 +574,7 @@ class ColorRampWidget(CollapsibleCard):
                 fn.setColorRampItemList(items)
             self._remember_original(layer)
             layer.setRenderer(renderer)
+            set_ramp_properties(layer, palette_key, self.combo_stretch.currentData(), invert)
             self._refresh_layer(layer)
 
             if self.iface and hasattr(self.iface, "messageBar"):
@@ -565,6 +640,7 @@ class ColorRampWidget(CollapsibleCard):
                 return
             if not ok:
                 raise RuntimeError("the saved look could not be applied")
+            set_ramp_properties(layer, ORIGINAL_KEY, self.combo_stretch.currentData(), False)
             self._refresh_layer(layer)
             self._on_layer_selection_changed(layer)            # keeps the opacity slider in step
             self._note("{} is back to {}.".format(layer.name(), how))

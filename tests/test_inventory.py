@@ -89,7 +89,7 @@ def test_everything():
         assert len(a["corners"]) == 4
         # The generated rainbow thumbnail now takes priority over a vendor preview PNG
         # (the PNG is only the fallback when the raster cannot be rendered).
-        assert a["thumbnail"].endswith("_r.png") and "thumbnails" in a["thumbnail"]
+        assert a["thumbnail"].endswith("_s.png") and "thumbnails" in a["thumbnail"]
         c = next(r for r in inv2.records.values() if r["name"].startswith("20240320"))
         assert c["thumbnail"].endswith(".png") and "thumbnails" in c["thumbnail"]   # generated
         d = next(r for r in inv2.records.values() if r["name"].startswith("20240401"))

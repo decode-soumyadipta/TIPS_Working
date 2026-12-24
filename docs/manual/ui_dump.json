@@ -131,7 +131,7 @@
    "title": "Raster Info & Statistics",
    "attr": "statistics_widget",
    "cls": "RasterStatisticsWidget",
-   "doc": "Card UI listing acquisition, spatial and radiometric facts per raster.",
+   "doc": "Card UI listing acquisition, spatial and radiometric facts per raster.\n\n    Everything except the pixel statistics is filled in at once. The statistics (which mean reading the\n    image) are computed one band at a time in a worker thread and appear in the table as they finish,\n    so a big multi-band image never freezes QGIS. Images over 8 million pixels per band are sampled;\n    their figures are marked with a leading \"~\".",
    "rows": [],
    "all": [
     {
@@ -473,9 +473,10 @@
     },
     {
      "type": "QComboBox",
-     "text": "VIBGYOR Rainbow",
+     "text": "SatVu Default",
      "tip": "",
      "items": [
+      "SatVu Default",
       "VIBGYOR Rainbow",
       "Ironbow",
       "Inferno",
@@ -492,7 +493,7 @@
     },
     {
      "type": "QComboBox",
-     "text": "Full Range (Min\u2013Max)",
+     "text": "Auto Stretch (2%\u201398%)",
      "tip": "",
      "items": [
       "Auto Stretch (2%\u201398%)",
@@ -7110,7 +7111,7 @@
   },
   {
    "group": "Other Utilities",
-   "title": "Time Series & Timelapse",
+   "title": "Time Series Viewer",
    "attr": "timeseries_widget",
    "cls": "TimeSeriesWidget",
    "doc": "Card UI for Time Series Timelapse initiation.",
@@ -7118,7 +7119,7 @@
    "all": [
     {
      "type": "QLabel",
-     "text": "Time Series & Timelapse",
+     "text": "Time Series Viewer",
      "tip": ""
     },
     {
@@ -7157,273 +7158,6 @@
     {
      "type": "QPushButton",
      "text": "Open Timelapse Player",
-     "tip": ""
-    }
-   ]
-  },
-  {
-   "group": "Other Utilities",
-   "title": "Frame Composite (images at T1, T2, etc.)",
-   "attr": "frame_stack_widget",
-   "cls": "FrameCompositeWidget",
-   "doc": "",
-   "rows": [
-    {
-     "label": "Acquisition",
-     "text": "",
-     "tip": "",
-     "children": [
-      {
-       "type": "QLineEdit",
-       "text": "Primary acquisition folder, archive or any frame",
-       "tip": "The acquisition to combine. Point at its folder, its frames folder or archive, or any one frame -- the rest are found from the frame index. Selecting a frame layer in the map fills this in."
-      },
-      {
-       "type": "QPushButton",
-       "text": "Browse",
-       "tip": ""
-      }
-     ]
-    },
-    {
-     "label": "",
-     "text": "Choose a Primary acquisition.",
-     "tip": "",
-     "children": [
-      {
-       "type": "QLabel",
-       "text": "Choose a Primary acquisition.",
-       "tip": ""
-      }
-     ]
-    },
-    {
-     "label": "Combine by",
-     "text": "Robust mean (recommended)",
-     "tip": "How the aligned frames are combined. The robust mean drops samples that stray from the other frames -- a glint, a missed bad pixel -- and averages the rest, giving the lowest noise. The median is more conservative and about 25% noisier.",
-     "children": [
-      {
-       "type": "QComboBox",
-       "text": "Robust mean (recommended)",
-       "tip": "How the aligned frames are combined. The robust mean drops samples that stray from the other frames -- a glint, a missed bad pixel -- and averages the rest, giving the lowest noise. The median is more conservative and about 25% noisier.",
-       "items": [
-        "Robust mean (recommended)",
-        "Median"
-       ]
-      }
-     ]
-    },
-    {
-     "label": "",
-     "text": "Remove the detector's fixed pattern",
-     "tip": "Each detector pixel carries a small, constant offset that frame averaging cannot remove. Because the scene drifts across the detector during the burst, the pattern can be measured from the frames themselves and subtracted.",
-     "children": [
-      {
-       "type": "QCheckBox",
-       "text": "Remove the detector's fixed pattern",
-       "tip": "Each detector pixel carries a small, constant offset that frame averaging cannot remove. Because the scene drifts across the detector during the burst, the pattern can be measured from the frames themselves and subtracted."
-      }
-     ]
-    },
-    {
-     "label": "Terrain model",
-     "text": "",
-     "tip": "Optional terrain model for orthorectification. Without one, the scene's reference height is used, which is exact on flat ground; relief moves pixels by roughly a tenth of the height difference times the off-nadir angle. Heights above sea level are converted to the ellipsoid automatically (EGM96, bundled).",
-     "children": [
-      {
-       "type": "QgsMapLayerComboBox",
-       "text": "",
-       "tip": "Optional terrain model for orthorectification. Without one, the scene's reference height is used, which is exact on flat ground; relief moves pixels by roughly a tenth of the height difference times the off-nadir angle. Heights above sea level are converted to the ellipsoid automatically (EGM96, bundled).",
-       "items": [
-        "",
-        "Thermal_Scene_2026-10-14"
-       ]
-      }
-     ]
-    },
-    {
-     "label": "",
-     "text": "Terrain heights are above the ellipsoid, not sea level",
-     "tip": "",
-     "children": [
-      {
-       "type": "QCheckBox",
-       "text": "Terrain heights are above the ellipsoid, not sea level",
-       "tip": ""
-      }
-     ]
-    },
-    {
-     "label": "",
-     "text": "Advanced settings",
-     "tip": "",
-     "children": [
-      {
-       "type": "QPushButton",
-       "text": "Advanced settings",
-       "tip": ""
-      }
-     ]
-    },
-    {
-     "label": "",
-     "text": "",
-     "tip": "",
-     "children": [
-      {
-       "type": "QLabel",
-       "text": "Pixel size",
-       "tip": ""
-      },
-      {
-       "type": "QDoubleSpinBox",
-       "text": "Native",
-       "tip": "Output pixel size. Native uses the ground sampling the sensor model gives for this acquisition. A finer size only interpolates: the frames of a burst do not sample the ground at enough different sub-pixel positions to add real detail.",
-       "range": [
-        0.0,
-        100.0,
-        0.0
-       ],
-       "suffix": " m"
-      },
-      {
-       "type": "QLineEdit",
-       "text": "Native",
-       "tip": ""
-      }
-     ]
-    },
-    {
-     "label": "Output",
-     "text": "",
-     "tip": "",
-     "children": [
-      {
-       "type": "QLineEdit",
-       "text": "Automatic (output folder)",
-       "tip": ""
-      },
-      {
-       "type": "QToolButton",
-       "text": "...",
-       "tip": "Choose output file"
-      }
-     ]
-    }
-   ],
-   "all": [
-    {
-     "type": "QLabel",
-     "text": "Frame Composite (images at T1, T2, etc.)",
-     "tip": ""
-    },
-    {
-     "type": "PresetBar",
-     "text": "Presets",
-     "tip": "Save these settings under a name and reload them later, or share them with a team."
-    },
-    {
-     "type": "QLabel",
-     "text": "Acquisition",
-     "tip": ""
-    },
-    {
-     "type": "QLineEdit",
-     "text": "Primary acquisition folder, archive or any frame",
-     "tip": "The acquisition to combine. Point at its folder, its frames folder or archive, or any one frame -- the rest are found from the frame index. Selecting a frame layer in the map fills this in."
-    },
-    {
-     "type": "QPushButton",
-     "text": "Browse",
-     "tip": ""
-    },
-    {
-     "type": "QLabel",
-     "text": "Choose a Primary acquisition.",
-     "tip": ""
-    },
-    {
-     "type": "QLabel",
-     "text": "Combine by",
-     "tip": ""
-    },
-    {
-     "type": "QComboBox",
-     "text": "Robust mean (recommended)",
-     "tip": "How the aligned frames are combined. The robust mean drops samples that stray from the other frames -- a glint, a missed bad pixel -- and averages the rest, giving the lowest noise. The median is more conservative and about 25% noisier.",
-     "items": [
-      "Robust mean (recommended)",
-      "Median"
-     ]
-    },
-    {
-     "type": "QCheckBox",
-     "text": "Remove the detector's fixed pattern",
-     "tip": "Each detector pixel carries a small, constant offset that frame averaging cannot remove. Because the scene drifts across the detector during the burst, the pattern can be measured from the frames themselves and subtracted."
-    },
-    {
-     "type": "QLabel",
-     "text": "Terrain model",
-     "tip": ""
-    },
-    {
-     "type": "QgsMapLayerComboBox",
-     "text": "",
-     "tip": "Optional terrain model for orthorectification. Without one, the scene's reference height is used, which is exact on flat ground; relief moves pixels by roughly a tenth of the height difference times the off-nadir angle. Heights above sea level are converted to the ellipsoid automatically (EGM96, bundled).",
-     "items": [
-      "",
-      "Thermal_Scene_2026-10-14"
-     ]
-    },
-    {
-     "type": "QCheckBox",
-     "text": "Terrain heights are above the ellipsoid, not sea level",
-     "tip": ""
-    },
-    {
-     "type": "QPushButton",
-     "text": "Advanced settings",
-     "tip": ""
-    },
-    {
-     "type": "QLabel",
-     "text": "Pixel size",
-     "tip": ""
-    },
-    {
-     "type": "QDoubleSpinBox",
-     "text": "Native",
-     "tip": "Output pixel size. Native uses the ground sampling the sensor model gives for this acquisition. A finer size only interpolates: the frames of a burst do not sample the ground at enough different sub-pixel positions to add real detail.",
-     "range": [
-      0.0,
-      100.0,
-      0.0
-     ],
-     "suffix": " m"
-    },
-    {
-     "type": "QLineEdit",
-     "text": "Native",
-     "tip": ""
-    },
-    {
-     "type": "QLabel",
-     "text": "Output",
-     "tip": ""
-    },
-    {
-     "type": "QLineEdit",
-     "text": "Automatic (output folder)",
-     "tip": ""
-    },
-    {
-     "type": "QToolButton",
-     "text": "...",
-     "tip": "Choose output file"
-    },
-    {
-     "type": "QPushButton",
-     "text": "Build composite",
      "tip": ""
     }
    ]
@@ -8807,22 +8541,22 @@
   },
   {
    "type": "QDateEdit",
-   "text": "22 Dec 2026",
+   "text": "24 Dec 2026",
    "tip": ""
   },
   {
    "type": "QLineEdit",
-   "text": "22 Dec 2026",
+   "text": "24 Dec 2026",
    "tip": ""
   },
   {
    "type": "QDateEdit",
-   "text": "22 Dec 2026",
+   "text": "24 Dec 2026",
    "tip": ""
   },
   {
    "type": "QLineEdit",
-   "text": "22 Dec 2026",
+   "text": "24 Dec 2026",
    "tip": ""
   },
   {
@@ -8863,6 +8597,16 @@
    "type": "QLabel",
    "text": "Filter",
    "tip": ""
+  },
+  {
+   "type": "QComboBox",
+   "text": "All images",
+   "tip": "Decided from the file itself: two or more bands = EO base layer; one temperature band = thermal.",
+   "items": [
+    "All images",
+    "Thermal images",
+    "EO base layers (multiband)"
+   ]
   },
   {
    "type": "QComboBox",

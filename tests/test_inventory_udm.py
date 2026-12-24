@@ -134,39 +134,15 @@ try:
     app.processEvents()
     cards = {c.rec["name"]: c for c in panel._cards}
     check(len(cards) == 6, "6 cards, none for a mask file")
-    check(cards[a_name].udm_check is not None and cards["scene_b.tif"].udm_check is not None, "cards with a mask show the option")
-    check(cards["scene_c.tif"].udm_check is None and cards["left.tif"].udm_check is None, "cards without a mask do not")
-    check(not cards[a_name].udm_check.isChecked() and not cards["scene_b.tif"].udm_check.isChecked(), "the option is unchecked by default")
-    check("2 files" in cards[a_name].udm_check.text(), "the option says when there are two mask files")
-    check(cards[a_name].udm_check.y() > cards[a_name].check.y(), "the option sits below the scene row")
-    check(cards[a_name].height() >= widgets.THUMB + 18, "card is tall enough for its row and the option")
+    check(all(getattr(c, "udm_check", None) is None for c in cards.values()), "no card has a UDM option any more")
 
     def layer_names():
         return [n.layer().name() for n in QgsProject.instance().layerTreeRoot().findLayers()]
 
-    for c in panel._cards:                          # tick scene_b only, option left off
+    for c in panel._cards:                          # tick scene_b: only the image loads, never its mask
         c.check.setChecked(c.rec["name"] == "scene_b.tif")
     panel.load_selected()
-    check(layer_names() == ["scene_b"], "loading without the option adds the image only: %s" % layer_names())
-    QgsProject.instance().removeAllMapLayers()
-    app.processEvents()
-
-    cards = {c.rec["name"]: c for c in panel._cards}
-    for c in panel._cards:
-        c.check.setChecked(c.rec["name"] == "scene_b.tif")
-    cards["scene_b.tif"].udm_check.setChecked(True)
-    panel.load_selected()
-    names_now = layer_names()
-    check(sorted(names_now) == ["scene_b", "scene_b_udm"], "with the option ticked the mask is loaded too: %s" % names_now)
-    check(names_now[0] == "scene_b", "the image sits above its mask")
-    QgsProject.instance().removeAllMapLayers()
-    app.processEvents()
-
-    cards = {c.rec["name"]: c for c in panel._cards}
-    cards[a_name].udm_check.setChecked(True)          # the per-card Load button path, two mask files
-    panel.load_ids([cards[a_name].rec["id"]])
-    names_now = layer_names()
-    check(len(names_now) == 3 and names_now[0] == os.path.splitext(a_name)[0], "per-card load: image plus both masks: %s" % names_now)
+    check(layer_names() == ["scene_b"], "loading adds the image only: %s" % layer_names())
 except Exception:                                  # an error is a failure, never a silent pass
     import traceback
     traceback.print_exc()

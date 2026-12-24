@@ -12,11 +12,11 @@ with the input palette fitted to the actual output extrema.
 from __future__ import annotations
 try:
     from .ranges import stats_for, fit_legend
-    from .layer_combo import layer_kind, KIND_STYLE
+    from .layer_combo import layer_kind, KIND_STYLE, THERMAL
     from ..core.units import ensure_label
 except ImportError:
     from gui.ranges import stats_for, fit_legend
-    from gui.layer_combo import layer_kind, KIND_STYLE
+    from gui.layer_combo import layer_kind, KIND_STYLE, THERMAL
     from core.units import ensure_label
 
 
@@ -157,6 +157,19 @@ class LayerLoader(object):
         except Exception:
             return None
 
+    @staticmethod
+    def _default_style(layer):
+        """A thermal image is shown in the SatVu default colour scheme the moment it is loaded."""
+        try:
+            if layer_kind(layer) == THERMAL:
+                try:
+                    from .color_ramp_widget import apply_default_style
+                except ImportError:
+                    from gui.color_ramp_widget import apply_default_style
+                apply_default_style(layer)
+        except Exception:
+            pass
+
     def _add(self, layer, replace, zoom):
         project = QgsProject.instance()
         if replace:
@@ -164,6 +177,7 @@ class LayerLoader(object):
                 if old.id() != layer.id():
                     project.removeMapLayer(old.id())
         if project.mapLayer(layer.id()) is None:
+            self._default_style(layer)
             group = self._group_for(layer)
             if group is None:
                 project.addMapLayer(layer)

@@ -65,7 +65,7 @@ GPU_TABLE = [
     ("Hot Spot Analysis, Thermal Gradient, Thermal Surface 3D",
      "CPU, tiled", "These contain CUDA routines, but they only switch on when QGIS's own Python has PyTorch. "
                    "Standard QGIS does not, so they run on the processor. Large scenes are tiled, so they still finish."),
-    ("Everything else", "CPU", "Co-registration, Frame Composite, calculator, statistics, vector tools and so on."),
+    ("Everything else", "CPU", "Co-registration, calculator, statistics, vector tools and so on."),
 ]
 
 WINDOWS_TIPS = [
@@ -195,8 +195,8 @@ INSERT_STEPS = [
     "**Add folder** and choose a folder that holds your scenes (add as many as you like). **Remove** drops one from the list.",
     "Leave **Include sub-folders** ticked to search inside them too.",
     "Click **Index folders**. TIPS reads each GeoTIFF's footprint and its metadata file, and makes a small thumbnail. "
-    "Scenes without a coordinate system are skipped, with a reason. Mask files (UDM) are not indexed as scenes; they are attached to "
-    "their image and the summary says how many were found.",
+    "Scenes without a coordinate system are skipped, with a reason. Mask files (UDM) are not indexed as scenes and are never listed or loaded; "
+    "the summary says how many were left out.",
 ]
 
 INVENTORY_PARAMS = [
@@ -207,10 +207,9 @@ INVENTORY_PARAMS = [
     ("Day or night", "Show all, **Day only** or **Night only**, taken from each scene's acquisition metadata."),
     ("Name contains", "Keep only scenes whose name contains this text."),
     ("Clear", "Resets every filter."),
-    ("With UDM (under a scene)", "Some deliveries include a usable-data mask (UDM) beside each image, for example `..._udm.tif` or `..._udm2.tif`. "
-                                 "Masks are never listed as scenes of their own: the list shows only the real images. When an image has a mask, "
-                                 "a small **With UDM** checkbox appears under it, unticked. Tick it and the mask is loaded together with the image, "
-                                 "placed beneath it in the Layers panel. It says *(2 files)* when there are two masks."),
+    ("Image type", "**All images**, **Thermal images** or **EO base layers (multiband)**. TIPS decides this from the file itself, not its name: "
+                   "two or more bands is an EO base layer; one band holding temperatures is thermal. An EO base layer's card shows only what the file "
+                   "knows (bands, pixel size, size, coordinate system, footprint), with no capture date or time, and the date, time and day/night filters never hide it."),
     ("Select all", "Ticks every scene currently listed."),
     ("Load selected", "Adds the ticked scenes to QGIS, with their original values and styling. Scenes already in the project are marked *in project*."),
     ("Remove from index", "Forgets the ticked scenes. Their files are not touched."),
@@ -278,19 +277,21 @@ tool("swipe_widget", "Swipe",
 
 tool("geolink_widget", "Geo-Linking",
      "Two side-by-side map panes that move together, so you can look at two images of the same place at once.",
-     [("Open Dual-Pane View", "Opens the two-pane window. Panning and zooming in one pane is mirrored in the other, and the cursor position is shown in both.")],
+     [("Open Dual-Pane View", "Opens the two-pane window. Panning and zooming in one pane is mirrored in the other, and the cursor position is shown in both. The strip under the panes shows the latitude/longitude on the left, and the pixel value under the cursor of the **left** and **right** pane on the right (several values, one per band, for a colour image).")],
      "A viewing window. Nothing is saved.")
 
 tool("color_ramp_widget", "Colour Ramp",
      "Applies a thermal palette to a layer so hot and cold read at a glance. This changes only how the layer is **drawn**, never its values.",
      [("Thermal Input Layer", "The layer to colour."),
-      ("Thermal Palette", "VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Original (as loaded)**. "
+      ("Thermal Palette", "**SatVu Default** (slate, pale blue, amber, orange; the provider's own colour style, kept inside TIPS so no file is needed), VIBGYOR Rainbow, Ironbow, Inferno, Magma, White Hot or Black Hot, or **Original (as loaded)**. "
                          "Original is not a ramp: it takes any ramp off and puts the layer back to the look it had before TIPS coloured it, "
                          "including its own colours, stretch and opacity. It works after several ramps in a row (it goes back to before the first), "
                          "and the old look is kept on the layer, so it also works after you save and reopen the project. "
                          "If a ramp was applied by an older version and nothing was remembered, you get QGIS's default look for the file; "
                          "a layer that was never coloured is left as it is. Choose it and press Apply, like any other palette. "
-                         "Stretch, Invert and Export are greyed out while it is chosen."),
+                         "Stretch, Invert and Export are greyed out while it is chosen. Every thermal image loaded by TIPS (Inventory, Insert data, tool results) opens "
+                         "in **SatVu Default** with a 2-98 % stretch, and this page shows exactly that for the selected layer; change it here whenever you like. "
+                         "Inventory thumbnails use the same colours."),
       ("Contrast Stretch", "Which values map to the ends of the palette: **Auto Stretch (2-98 %)** ignores extreme pixels; **Full Range** uses min to max; "
                            "**Standard Dev (2 sigma)** uses mean +/- 2 standard deviations; **Custom Range** uses the Min and Max you type."),
       ("Raster Band / Min / Max", "The band to draw, and (for Custom Range) the limits."),
@@ -580,23 +581,12 @@ tool("pixel_picker_widget", "Pick Pixel Values",
      "A table of picks; optionally a CSV or a point layer.")
 
 # ── Other Utilities ────────────────────────────────────────────────────────
-tool("timeseries_widget", "Time Series & Timelapse",
+tool("timeseries_widget", "Time Series Viewer",
      "Plays a folder of scenes of one place as a timelapse and charts values over time.",
      [("Scenes folder", "A folder of scenes; sub-folders are searched too."),
       ("Base layer / Co-register all scenes first", "Tick to align every scene to the base layer before playing, which removes frame-to-frame jitter."),
       ("Open Timelapse Player", "Opens the player window to step through or play the scenes and export the timelapse.")],
      "A playback window; the timelapse can be exported from it.")
-
-tool("frame_stack_widget", "Frame Composite (images at T1, T2, ...)",
-     "Combines the many frames of one acquisition burst into a single cleaner image.",
-     [("Acquisition", "The folder, frames folder or archive of one acquisition, or any single frame of it; the rest are found automatically."),
-      ("Combine by", "**Robust mean** (recommended) drops stray samples such as a glint or missed bad pixel; **Median** is the alternative."),
-      ("Remove the detector's fixed pattern", "Removes the small constant offset each detector pixel carries, which averaging alone cannot remove."),
-      ("Terrain model", "Optional elevation raster for orthorectification. Without one, the scene's reference height is used, which is exact on flat ground."),
-      ("Terrain heights are above the ellipsoid", "Tick if your terrain model is not referenced to sea level."),
-      ("Pixel size (Advanced)", "*Native* uses the sensor's own ground sampling. A finer size only interpolates."),
-      ("Output / Build composite", "Output name and run.")],
-     "One composite raster.")
 
 tool("trend_widget", "Temporal Trend",
      "Fits a trend through a stack of dated rasters to show which areas are warming or cooling, and how fast.",
@@ -670,7 +660,7 @@ CHAPTERS = [
     ("Drawing & Sampling", "Annotate the map and read values.",
      ["draw_widget", "pixel_picker_widget"]),
     ("Other Utilities", "Time, burst and 3D tools, and the loader for public thermal data.",
-     ["timeseries_widget", "frame_stack_widget", "trend_widget", "change_widget", "diurnal_widget", "surface_widget", "open_widget"]),
+     ["timeseries_widget", "trend_widget", "change_widget", "diurnal_widget", "surface_widget", "open_widget"]),
 ]
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -702,7 +692,7 @@ RECIPES = [
       "**Display & Enhancement**: type the same range and use **Apply to all rasters**, so the dates are comparable.",
       "**Swipe** two dates to look at the difference.",
       "**Change Detection** for two dates, or **Temporal Trend** for a longer series.",
-      "**Time Series & Timelapse** to play them as a movie."]),
+      "**Time Series Viewer** to play them as a movie."]),
 ]
 
 # (problem, what to do)

@@ -169,7 +169,7 @@ class InsertDataDialog(QDialog):
         else:
             text = "{} new, {} refreshed.".format(result["added"], result["updated"])
             if result.get("masks"):
-                text += "  {} UDM mask file{} attached to their images (not listed separately).".format(
+                text += "  {} UDM mask file{} left out (masks are not listed as scenes).".format(
                     result["masks"], "" if result["masks"] == 1 else "s")
             if result["stopped"]:
                 text = "Stopped. " + text
@@ -237,30 +237,8 @@ class SceneCard(QFrame):
         btn.clicked.connect(lambda: self.load_clicked.emit(rec["id"]))
         lay.addWidget(btn, 0, Qt.AlignTop)
 
-        # The scene's usable-data mask (UDM), if it has one. Masks are never listed as scenes of their
-        # own; this small option, off by default, loads the mask together with the image.
-        self.udm_files = [f for f in (rec.get("udm") or []) if os.path.exists(f)]
-        self.udm_check = None
-        if self.udm_files:
-            self.udm_check = QCheckBox("With UDM" if len(self.udm_files) == 1
-                                       else "With UDM ({} files)".format(len(self.udm_files)))
-            self.udm_check.setToolTip("Also load this image's usable-data mask (UDM) with it. "
-                                      "Mask files are not listed as separate scenes.<br>"
-                                      + "<br>".join(html.escape(os.path.basename(f)) for f in self.udm_files))
-            self.udm_check.setStyleSheet("font-size:11px;font-weight:normal;color:{};".format(SOFT))
-            self.udm_check.setEnabled(exists)
-            row = QHBoxLayout()
-            row.setContentsMargins(0, 0, 0, 0)
-            row.addSpacing(self.check.sizeHint().width() + 10 + THUMB + 10)     # under the scene text
-            row.addWidget(self.udm_check)
-            row.addStretch(1)
-            outer.addLayout(row)
         if not exists:
             self.setEnabled(False)
-
-    def udm_paths(self):
-        """The mask files to load with this scene: none unless the option is ticked."""
-        return list(self.udm_files) if self.udm_check is not None and self.udm_check.isChecked() else []
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -269,8 +247,6 @@ class SceneCard(QFrame):
     def _fit_height(self):
         """Grow or shrink to the wrapped text so neighbouring cards never overlap."""
         need = max(THUMB + 18, self.info.heightForWidth(max(self.info.width(), 120)) + 30)
-        if self.udm_check is not None:
-            need += self.udm_check.sizeHint().height() + 4
         if self.height() != need or self.minimumHeight() != need:
             self.setFixedHeight(need)
             self.updateGeometry()
@@ -302,6 +278,8 @@ class SceneCard(QFrame):
         corners = ("<table cellspacing='0' cellpadding='0' style='font-size:10px;color:#B8BAC6'>"
                    "<tr><td><nobr>NW {NW}</nobr></td></tr><tr><td><nobr>NE {NE}</nobr></td></tr>"
                    "<tr><td><nobr>SW {SW}</nobr></td></tr><tr><td><nobr>SE {SE}</nobr></td></tr></table>").format(**pts)
+        if rec.get("kind") == "eo":
+            return SceneCard._html_eo(rec, distance, exists, loaded, corners)
         date_line, time_line = inv.fmt_when(rec)
         dn = rec.get("day_night", "Unknown")
         colour = {"Day": "#E9B04E", "Night": "#8FA8FF"}.get(dn, "#A4A6B3")
@@ -336,6 +314,38 @@ class SceneCard(QFrame):
         if not rec.get("has_metadata"):
             out.append("<div style='color:#8E90A0;font-size:10px'>No metadata file beside this image.</div>")
         return "".join(out)
+
+
+def _eo_html(rec, distance, exists, loaded, corners):
+    """Card text for an EO base layer: what the file itself says, with no capture date or time."""
+    esc = html.escape
+    title = esc(os.path.splitext(rec["name"])[0]).replace("_", "_&#8203;")
+    out = ["<div style='font-size:12px;color:#FFFFFF'>{}".format(title)]
+    if loaded:
+        out.append(" <span style='color:{}'>· in project</span>".format(theme.GREEN))
+    if not exists:
+        out.append(" <span style='color:{}'>· file not found</span>".format(theme.RED))
+    out.append("</div>")
+    out.append("<div style='font-size:11px'><span style='color:#2FB5A5'>EO BASE LAYER</span>"
+               "&nbsp;&nbsp;<span style='color:#FFFFFF'>{} bands</span></div>".format(rec.get("bands", "?")))
+    out.append("<div style='font-size:11px;color:{}'>Centre&nbsp;&nbsp;<span style='color:#FFFFFF'>{}</span></div>".format(
+        SOFT, esc(inv.fmt_latlon(*rec["centre"]))))
+    out.append(corners)
+    facts = []
+    gsd = rec.get("pixel_size")
+    if gsd:
+        facts.append("{:g} {}".format(gsd, "deg/px" if gsd < 0.01 and str(rec.get("crs", "")).endswith("4326") else "m/px"))
+    facts.append("{} × {}".format(rec["width"], rec["height"]))
+    if rec.get("crs"):
+        facts.append(esc(str(rec["crs"])))
+    facts.append("{:g} MB".format(rec["size_mb"]))
+    if distance is not None:
+        facts.append("{:.1f} km away".format(distance) if distance > 0 else "covers this point")
+    out.append("<div style='color:#8E90A0;font-size:10px'>{}</div>".format(" · ".join(facts)))
+    return "".join(out)
+
+
+SceneCard._html_eo = staticmethod(_eo_html)
 
 
 class InventoryPanel(QWidget):
@@ -427,14 +437,22 @@ class InventoryPanel(QWidget):
         self.daynight.addItem("Day or night", None)
         self.daynight.addItem("Day only", "Day")
         self.daynight.addItem("Night only", "Night")
+        self.kindbox = QComboBox()
+        self.kindbox.addItem("All images", None)
+        self.kindbox.addItem("Thermal images", "thermal")
+        self.kindbox.addItem("EO base layers (multiband)", "eo")
+        self.kindbox.setToolTip("Decided from the file itself: two or more bands = EO base layer; "
+                                "one temperature band = thermal.")
         self.name = QLineEdit()
         self.name.setPlaceholderText("Name contains")
         self.clear_btn = QPushButton("Clear")
         self.clear_btn.clicked.connect(self.clear_filters)
         grid.addWidget(label("Filter"), 3, 0)
-        grid.addWidget(self.daynight, 3, 1, 1, 2)
-        grid.addWidget(self.name, 3, 3)
-        grid.addWidget(self.clear_btn, 3, 4)
+        grid.addWidget(self.kindbox, 3, 1, 1, 2)
+        grid.addWidget(self.daynight, 3, 3, 1, 2)
+        grid.addWidget(label(""), 4, 0)
+        grid.addWidget(self.name, 4, 1, 1, 3)
+        grid.addWidget(self.clear_btn, 4, 4)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(2, 1)
         grid.setColumnStretch(3, 1)
@@ -448,7 +466,7 @@ class InventoryPanel(QWidget):
             w.dateChanged.connect(self.schedule)
         for w in (self.t_from, self.t_to):
             w.timeChanged.connect(self.schedule)
-        for w in (self.basis, self.daynight):
+        for w in (self.basis, self.daynight, self.kindbox):
             w.currentIndexChanged.connect(self.schedule)
 
         # ---- result bar ------------------------------------------------------
@@ -500,6 +518,7 @@ class InventoryPanel(QWidget):
         self.use_date.setChecked(False)
         self.use_time.setChecked(False)
         self.daynight.setCurrentIndex(0)
+        self.kindbox.setCurrentIndex(0)
         self.refresh()
 
     def use_map_centre(self):
@@ -541,7 +560,7 @@ class InventoryPanel(QWidget):
     def _query(self):
         lat, lon, buf = self._location()
         q = dict(lat=lat, lon=lon, buffer_km=buf, day_night=self.daynight.currentData(),
-                 text=self.name.text(), time_basis=self.basis.currentData())
+                 text=self.name.text(), time_basis=self.basis.currentData(), kind=self.kindbox.currentData())
         if self.use_date.isChecked():
             q["date_from"] = self.d_from.date().toPyDate()
             q["date_to"] = self.d_to.date().toPyDate()
@@ -627,25 +646,15 @@ class InventoryPanel(QWidget):
 
     def load_ids(self, ids):
         loaded, failed = [], []
-        udm_loaded = 0
-        wanted = {c.rec["id"]: c.udm_paths() for c in self._cards}      # per-scene "With UDM" choice
         for i, rid in enumerate(ids):
             rec = self.inventory.records.get(rid)
             if rec is None:
                 continue
-            for mask in wanted.get(rid, []):
-                # first, so the image is added above its mask in the Layers panel
-                if self.loader.add_raster(mask, replace=False, zoom=False) is not None:
-                    udm_loaded += 1
-                else:
-                    failed.append(os.path.basename(mask))
             layer = self.loader.add_raster(rec["path"], replace=False, zoom=(i == len(ids) - 1))
             (loaded if layer is not None else failed).append(rec["name"])
         if loaded:
             msg = "Loaded {}.".format(os.path.splitext(loaded[0])[0] if len(loaded) == 1
                                       else "{} scenes".format(len(loaded)))
-            if udm_loaded:
-                msg += " Added {} UDM mask{}.".format(udm_loaded, "" if udm_loaded == 1 else "s")
             self.status.setText(msg + (" Could not open {}.".format(", ".join(failed)) if failed else ""))
             try:
                 self.iface.messageBar().pushSuccess("Inventory", msg)

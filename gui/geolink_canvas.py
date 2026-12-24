@@ -39,6 +39,8 @@ from qgis.gui import (
     QgsMapToolEmitPoint
 )
 from qgis.core import (
+    QgsRaster,
+    QgsRasterLayer,
     QgsProject,
     QgsCoordinateTransform,
     QgsPointXY,
@@ -306,6 +308,15 @@ class GeolinkDualWindow(QDialog):
         self.lbl_coord_readout.setStyleSheet("font-size: 13px; color: #FFFFFF; font-family: Consolas, monospace; background: transparent;")
         sb_layout.addWidget(self.lbl_coord_readout)
         sb_layout.addStretch(1)
+        # Pixel value of each pane's layer under the cursor (left / right ends of the strip).
+        _val_css = "font-size: 13px; color: #FFD479; font-family: Consolas, monospace; background: transparent;"
+        self.lbl_left_value = QLabel("Left: --", status_bar)
+        self.lbl_left_value.setStyleSheet(_val_css)
+        self.lbl_right_value = QLabel("Right: --", status_bar)
+        self.lbl_right_value.setStyleSheet(_val_css)
+        sb_layout.addWidget(self.lbl_left_value)
+        sb_layout.addSpacing(18)
+        sb_layout.addWidget(self.lbl_right_value)
         root_layout.addWidget(status_bar)
 
         # ── 3. Map Tools with Strict Crosshair Cursor ───────────────────────
@@ -654,8 +665,58 @@ class GeolinkDualWindow(QDialog):
         except Exception:
             self.lbl_coord_readout.setText("Coordinates: --")
 
+    def _pane_layer(self, pane: str):
+        """The raster a pane shows: its chosen layer, or the top visible raster in mirror mode."""
+        combo = self.combo_left_layer if pane == "left" else self.combo_right_layer
+        proj = QgsProject.instance()
+        mode = combo.currentData()
+        if mode and mode != "mirror":
+            lyr = proj.mapLayer(mode)
+            return lyr if isinstance(lyr, QgsRasterLayer) else None
+        root = proj.layerTreeRoot()
+        for node in root.findLayers():
+            lyr = node.layer()
+            if isinstance(lyr, QgsRasterLayer) and lyr.isValid() and node.isVisible():
+                return lyr
+        return None
+
+    def _value_text(self, layer, point: QgsPointXY, point_crs) -> str:
+        """Pixel value(s) of ``layer`` at ``point`` (given in ``point_crs``), as short text."""
+        if layer is None:
+            return "--"
+        try:
+            pt = point
+            if point_crs.isValid() and layer.crs().isValid() and point_crs != layer.crs():
+                pt = QgsCoordinateTransform(point_crs, layer.crs(), QgsProject.instance()).transform(point)
+            if not layer.extent().contains(pt):
+                return "outside"
+            res = layer.dataProvider().identify(pt, QgsRaster.IdentifyFormatValue)
+            vals = res.results() if res is not None and res.isValid() else {}
+            if not vals:
+                return "--"
+            out = []
+            for band in sorted(vals):
+                v = vals[band]
+                if v is None:
+                    out.append("nodata")
+                elif isinstance(v, float):
+                    out.append("{:.2f}".format(v) if abs(v) < 1e6 else "{:.3g}".format(v))
+                else:
+                    out.append(str(v))
+            return ", ".join(out[:4]) + (" ..." if len(out) > 4 else "")
+        except Exception:
+            return "--"
+
+    def _update_value_readout(self, point: QgsPointXY, point_crs) -> None:
+        try:
+            self.lbl_left_value.setText("Left: " + self._value_text(self._pane_layer("left"), point, point_crs))
+            self.lbl_right_value.setText("Right: " + self._value_text(self._pane_layer("right"), point, point_crs))
+        except Exception:
+            pass
+
     def _on_left_mouse_move(self, point: QgsPointXY):
         self._update_coord_readout(point, self.left_canvas.mapSettings().destinationCrs())
+        self._update_value_readout(point, self.left_canvas.mapSettings().destinationCrs())
         if not self.sync_cursor_enabled:
             self.right_marker.hide()
             return
@@ -676,6 +737,7 @@ class GeolinkDualWindow(QDialog):
 
     def _on_right_mouse_move(self, point: QgsPointXY):
         self._update_coord_readout(point, self.right_canvas.mapSettings().destinationCrs())
+        self._update_value_readout(point, self.right_canvas.mapSettings().destinationCrs())
         if not self.sync_cursor_enabled:
             self.left_marker.hide()
             return

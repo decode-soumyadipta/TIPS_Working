@@ -55,7 +55,6 @@ try:
     from .reproject_widget import ReprojectWidget
     from .raster_statistics_widget import RasterStatisticsWidget
     from .kelvin_widget import KelvinConverterWidget
-    from .frame_stack_widget import FrameCompositeWidget
     from .coregistration_widget import CoregistrationWidget
     from .sr_widget import SuperResolutionWidget
     from .fusion_widget import FusionWidget
@@ -97,7 +96,6 @@ except (ImportError, ValueError):
     from gui.reproject_widget import ReprojectWidget
     from gui.raster_statistics_widget import RasterStatisticsWidget
     from gui.kelvin_widget import KelvinConverterWidget
-    from gui.frame_stack_widget import FrameCompositeWidget
     from gui.coregistration_widget import CoregistrationWidget
     from gui.sr_widget import SuperResolutionWidget
     from gui.fusion_widget import FusionWidget
@@ -210,8 +208,7 @@ CATALOG = [
         ("Pick Pixel Values", "pixel_picker_widget"),
     ]),
     ("Other Utilities", [
-        ("Time Series & Timelapse", "timeseries_widget"),
-        ("Frame Composite (images at T1, T2, etc.)", "frame_stack_widget"),
+        ("Time Series Viewer", "timeseries_widget"),
         ("Temporal Trend", "trend_widget"),
         ("Change Detection", "change_widget"),
         ("Diurnal Contrast", "diurnal_widget"),
@@ -233,7 +230,7 @@ TOOL_ICONS = {
     "gradient_widget": "slope", "zonal_widget": "zones", "reporting_widget": "document",
     "vectorize_widget": "vectorize", "vector_manager_widget": "vector-io", "draw_widget": "edit",
     "pixel_picker_widget": "crosshair", "timeseries_widget": "timelapse",
-    "frame_stack_widget": "frames", "trend_widget": "trend", "change_widget": "delta",
+    "trend_widget": "trend", "change_widget": "delta",
     "diurnal_widget": "daynight", "surface_widget": "cube3d", "open_widget": "database",
 }
 
@@ -249,7 +246,7 @@ TOOL_COLORS = {
     "classification_widget": _VIOLET, "reclassify_widget": _BLUE, "histogram_widget": _CYAN,
     "anomaly_widget": _ORANGE, "activity_mask_widget": _RED, "hotspot_widget": _RED, "gradient_widget": _YELLOW,
     "zonal_widget": _GREEN, "reporting_widget": _BLUE, "vectorize_widget": _CYAN, "vector_manager_widget": _ORANGE,
-    "draw_widget": _PINK, "pixel_picker_widget": _GREEN, "timeseries_widget": _BLUE, "frame_stack_widget": _VIOLET,
+    "draw_widget": _PINK, "pixel_picker_widget": _GREEN, "timeseries_widget": _BLUE,
     "trend_widget": _GREEN, "change_widget": _ORANGE, "diurnal_widget": _YELLOW, "surface_widget": _CYAN,
     "open_widget": _PINK,
 }
@@ -483,7 +480,6 @@ class TIPSDockWidget(QgsDockWidget):
         self.reproject_widget = ReprojectWidget(i)
         self.statistics_widget = RasterStatisticsWidget(i)
         self.kelvin_widget = KelvinConverterWidget()
-        self.frame_stack_widget = FrameCompositeWidget(i)
         self.coreg_widget = CoregistrationWidget(i)
         self.sr_widget = SuperResolutionWidget()
         self.fusion_widget = FusionWidget(i)
