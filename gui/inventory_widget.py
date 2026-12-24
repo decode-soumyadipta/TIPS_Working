@@ -13,7 +13,7 @@ import html
 import os
 
 from qgis.PyQt.QtCore import QDate, QSize, Qt, QTime, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QPixmap
+from qgis.PyQt.QtGui import QPixmap, QTextDocument
 from qgis.PyQt.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -226,6 +226,7 @@ class SceneCard(QFrame):
         info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         info.setText(self._html(rec, distance, exists, loaded))
         info.setMinimumWidth(120)
+        info.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         lay.addWidget(info, 1)
 
         btn = QToolButton()
@@ -246,7 +247,15 @@ class SceneCard(QFrame):
 
     def _fit_height(self):
         """Grow or shrink to the wrapped text so neighbouring cards never overlap."""
-        need = max(THUMB + 18, self.info.heightForWidth(max(self.info.width(), 120)) + 30)
+        # QLabel under-counts rich text with a table, so measure the text the way it is drawn.
+        width = max(self.info.width(), 120)
+        doc = QTextDocument()
+        doc.setDefaultFont(self.info.font())
+        doc.setHtml(self.info.text())
+        doc.setTextWidth(width)
+        text_h = max(int(doc.size().height()) + 6, self.info.heightForWidth(width))
+        self.info.setMinimumHeight(text_h)                 # the label gets all the room its text needs
+        need = max(THUMB + 18, text_h + 24)
         if self.height() != need or self.minimumHeight() != need:
             self.setFixedHeight(need)
             self.updateGeometry()
